@@ -1,0 +1,46 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      BACKEND_PORT: "8080"
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-demo}
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+      GOOGLE_SHEETS_WRITE_ENABLED: ${GOOGLE_SHEETS_WRITE_ENABLED:-false}
+      GOOGLE_SHEETS_SPREADSHEET_ID: ${GOOGLE_SHEETS_SPREADSHEET_ID:-}
+      GOOGLE_SHEETS_RESEARCH_RANGE: ${GOOGLE_SHEETS_RESEARCH_RANGE:-Research!A2:V}
+      GOOGLE_SHEETS_APPLICATIONS_RANGE: ${GOOGLE_SHEETS_APPLICATIONS_RANGE:-Applications!A2:S}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GOOGLE_OAUTH_REFRESH_TOKEN: ${GOOGLE_OAUTH_REFRESH_TOKEN:-}
+      FACULTY_ACCESS_PASSWORD: ${FACULTY_ACCESS_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      EMAIL_NOTIFICATIONS_ENABLED: ${EMAIL_NOTIFICATIONS_ENABLED:-false}
+      EMAIL_WEBHOOK_URL: ${EMAIL_WEBHOOK_URL:-}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        BACKEND_URL: http://backend:8080
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      BACKEND_URL: http://backend:8080

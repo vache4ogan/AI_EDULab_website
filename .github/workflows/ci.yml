@@ -11,12 +11,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Typecheck, Lint & Build
+  backend:
+    name: Backend (Go)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Vet & Test
+        run: |
+          go vet ./...
+          go test -race -v ./...
+
+      - name: Build
+        run: go build ./cmd/server
+
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -24,21 +51,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate Next.js route types
-        run: npx next typegen
+      - name: Typegen, Typecheck & Lint
+        run: |
+          npx next typegen
+          npx tsc --noEmit
+          npm run lint
 
-      - name: TypeScript typecheck
-        run: npx tsc --noEmit
-
-      - name: ESLint
-        run: npm run lint
-
-      - name: Production build
+      - name: Build
         run: npm run build
         env:
-          STORAGE_PROVIDER: demo
-          GOOGLE_SHEETS_WRITE_ENABLED: "false"
+          BACKEND_URL: http://127.0.0.1:8080
