@@ -25,9 +25,18 @@ export async function notifySupervisorAboutApplication(
   }
 
   try {
-    const response = await fetch(webhookUrl, {
+    const parsedUrl = new URL(webhookUrl);
+    if (
+      parsedUrl.protocol !== "https:" &&
+      !(process.env.NODE_ENV !== "production" && parsedUrl.protocol === "http:")
+    ) {
+      return { sent: false, reason: "Invalid webhook URL protocol" };
+    }
+
+    const response = await fetch(parsedUrl.toString(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(5000),
       body: JSON.stringify({
         to: supervisorContact,
         subject: `[Научный портал Иннополис] Новая заявка ${application.id}`,

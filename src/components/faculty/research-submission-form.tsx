@@ -71,14 +71,27 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
     setServerError(null);
     setLastCreatedId(null);
 
+    const visibleKeys = new Set(visibleExtraFields.map((f) => f.key));
+    const filteredCustomFields: Record<string, string> = {};
+    if (values.customFields) {
+      for (const [k, v] of Object.entries(values.customFields)) {
+        if (visibleKeys.has(k) && v.trim()) {
+          filteredCustomFields[k] = v.trim();
+        }
+      }
+    }
+
     try {
       const response = await fetch("/api/faculty/research", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify({
+          ...values,
+          customFields: filteredCustomFields,
+        }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         const message = data.error || "Не удалось сохранить запись.";
         setServerError(message);
@@ -136,7 +149,11 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
           </div>
         )}
 
-        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+        <form
+          onSubmit={form.handleSubmit(onSubmit, () => setLastCreatedId(null))}
+          noValidate
+          className="space-y-6"
+        >
           {/* Honeypot */}
           <div className="sr-only-honeypot" aria-hidden="true">
             <label htmlFor="res-website">Website</label>

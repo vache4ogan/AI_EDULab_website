@@ -30,12 +30,12 @@ import { generateEntityId } from "@/lib/utils";
 /**
  * Google Sheets API v4 repository using OAuth 2.0 + Refresh Token.
  *
- * Safety guarantee:
+ * Security & safety guarantees:
+ * - Uses valueInputOption: "RAW" (plus formula-prefix escaping in sheets-mapper)
+ *   to prevent Google Sheets formula injection.
  * - Never creates, deletes, or alters sheets/headers automatically.
- * - Writes are gated behind GOOGLE_SHEETS_WRITE_ENABLED=true so existing
- *   spreadsheet tabs remain untouched until the column schema is approved.
- * - Falls back gracefully to DemoRepository on read if the configured range
- *   does not yet exist in the spreadsheet.
+ * - Writes require GOOGLE_SHEETS_WRITE_ENABLED=true; otherwise fail explicitly
+ *   instead of silently splitting writes into demo memory.
  */
 export class GoogleSheetsRepository implements ResearchRepository {
   private fallbackDemo: DemoRepository;
@@ -60,30 +60,18 @@ export class GoogleSheetsRepository implements ResearchRepository {
       return this.fallbackDemo.listAllResearch();
     }
 
-    try {
-      const sheets = getGoogleSheetsClient();
-      const response = await sheets.spreadsheets.values.get({
-        spreadsheetId: config.spreadsheetId,
-        range: config.researchRange,
-      });
+    const sheets = getGoogleSheetsClient();
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: config.spreadsheetId,
+      range: config.researchRange,
+    });
 
-      const rows = response.data.values ?? [];
-      const parsed = rows
-        .map((row) => sheetRowToResearchItem(row.map(String)))
-        .filter((item): item is ResearchItem => item !== null);
+    const rows = response.data.values ?? [];
+    const parsed = rows
+      .map((row) => sheetRowToResearchItem(row.map(String)))
+      .filter((item): item is ResearchItem => item !== null);
 
-      if (parsed.length === 0) {
-        return this.fallbackDemo.listAllResearch();
-      }
-
-      return parsed.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    } catch (error) {
-      console.warn(
-        "[GoogleSheetsRepository] Unable to read research range; falling back to demo data:",
-        error instanceof Error ? error.message : error,
-      );
-      return this.fallbackDemo.listAllResearch();
-    }
+    return parsed.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   async listPublicResearch(filters?: ResearchFilterParams): Promise<PublicResearchItem[]> {
@@ -105,8 +93,13 @@ export class GoogleSheetsRepository implements ResearchRepository {
 
   async createResearch(input: CreateResearchInput): Promise<ResearchItem> {
     const config = getGoogleSheetsConfig();
-    if (!config.writeEnabled || !isGoogleOAuthConfigured(config)) {
+    if (!isGoogleOAuthConfigured(config)) {
       return this.fallbackDemo.createResearch(input);
+    }
+    if (!config.writeEnabled) {
+      throw new Error(
+        "Запись в Google Sheets отключена (GOOGLE_SHEETS_WRITE_ENABLED=false). Включите её после согласования структуры таблицы.",
+      );
     }
 
     const lab = LABORATORIES.find((l) => l.id === input.labId);
@@ -141,7 +134,7 @@ export class GoogleSheetsRepository implements ResearchRepository {
     await sheets.spreadsheets.values.append({
       spreadsheetId: config.spreadsheetId,
       range: config.researchRange,
-      valueInputOption: "USER_ENTERED",
+      valueInputOption: "RAW",
       insertDataOption: "INSERT_ROWS",
       requestBody: {
         values: [researchItemToSheetRow(newItem)],
@@ -157,39 +150,36 @@ export class GoogleSheetsRepository implements ResearchRepository {
       return this.fallbackDemo.listApplications();
     }
 
-    try {
-      const sheets = getGoogleSheetsClient();
-      const response = await sheets.spreadsheets.values.get({
-        spreadsheetId: config.spreadsheetId,
-        range: config.applicationsRange,
-      });
+    const sheets = getGoogleSheetsClient();
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: config.spreadsheetId,
+      range: config.applicationsRange,
+    });
 
-      const rows = response.data.values ?? [];
-      const parsed = rows
-        .map((row) => sheetRowToApplication(row.map(String)))
-        .filter((item): item is StudentApplication => item !== null);
+    const rows = response.data.values ?? [];
+    const parsed = rows
+      .map((row) => sheetRowToApplication(row.map(String)))
+      .filter((item): item is StudentApplication => item !== null);
 
-      if (parsed.length === 0) {
-        return this.fallbackDemo.listApplications();
-      }
-
-      return parsed.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    } catch (error) {
-      console.warn(
-        "[GoogleSheetsRepository] Unable to read applications range; falling back to demo data:",
-        error instanceof Error ? error.message : error,
-      );
-      return this.fallbackDemo.listApplications();
-    }
+    return parsed.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   async createApplication(input: CreateApplicationInput): Promise<StudentApplication> {
     const config = getGoogleSheetsConfig();
-    if (!config.writeEnabled || !isGoogleOAuthConfigured(config)) {
+    if (!isGoogleOAuthConfigured(config)) {
       return this.fallbackDemo.createApplication(input);
     }
+    if (!config.writeEnabled) {
+      throw new Error(
+        "Запись заявок в Google Sheets временно отключена (GOOGLE_SHEETS_WRITE_ENABLED=false).",
+      );
+    }
 
-    const relatedResearch = input.researchId ? await this.getResearchById(input.researchId) : null;
+    const relatedResearch =
+      input.applicationType === "project" && input.researchId
+        ? await this.getPublicResearchById(input.researchId)
+        : null;
+
     const preferredLab = input.preferredLabId
       ? LABORATORIES.find((lab) => lab.id === input.preferredLabId) ?? null
       : null;
@@ -221,7 +211,7 @@ export class GoogleSheetsRepository implements ResearchRepository {
     await sheets.spreadsheets.values.append({
       spreadsheetId: config.spreadsheetId,
       range: config.applicationsRange,
-      valueInputOption: "USER_ENTERED",
+      valueInputOption: "RAW",
       insertDataOption: "INSERT_ROWS",
       requestBody: {
         values: [applicationToSheetRow(application)],

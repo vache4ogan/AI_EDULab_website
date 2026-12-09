@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isFacultyAuthenticated } from "@/lib/auth/faculty-auth";
-import { checkDuplicateSubmission, checkHoneypot } from "@/lib/security/anti-spam";
+import {
+  checkHoneypot,
+  isDuplicateSubmission,
+  recordSubmission,
+} from "@/lib/security/anti-spam";
 import { getResearchRepository } from "@/lib/storage";
 import { createResearchSchema } from "@/lib/validation/schemas";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" };
 
 export async function GET() {
   const authenticated = await isFacultyAuthenticated();
   if (!authenticated) {
-    return NextResponse.json({ error: "Требуется авторизация преподавателя." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Требуется авторизация преподавателя." },
+      { status: 401, headers: NO_STORE_HEADERS },
+    );
   }
 
   try {
@@ -17,16 +26,19 @@ export async function GET() {
       repo.listApplications(),
     ]);
 
-    return NextResponse.json({
-      researchItems,
-      applications,
-      storageStatus: repo.getStorageStatus(),
-    });
+    return NextResponse.json(
+      {
+        researchItems,
+        applications,
+        storageStatus: repo.getStorageStatus(),
+      },
+      { headers: NO_STORE_HEADERS },
+    );
   } catch (error) {
     console.error("[GET /api/faculty/research] Error:", error);
     return NextResponse.json(
       { error: "Не удалось загрузить данные лабораторий." },
-      { status: 500 },
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 }
@@ -34,33 +46,46 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const authenticated = await isFacultyAuthenticated();
   if (!authenticated) {
-    return NextResponse.json({ error: "Требуется авторизация преподавателя." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Требуется авторизация преподавателя." },
+      { status: 401, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Некорректный формат JSON." },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
   }
 
   try {
-    const body = await request.json();
+    const rawBody = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
 
-    if (checkHoneypot(typeof body?.website === "string" ? body.website : "")) {
-      return NextResponse.json({ ok: true }, { status: 201 });
+    if (checkHoneypot(typeof rawBody.website === "string" ? rawBody.website : "")) {
+      return NextResponse.json({ ok: true }, { status: 201, headers: NO_STORE_HEADERS });
     }
 
-    const parsed = createResearchSchema.safeParse(body);
+    const parsed = createResearchSchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
         {
           error: "Проверьте корректность заполнения полей.",
           fieldErrors: parsed.error.flatten().fieldErrors,
         },
-        { status: 400 },
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
 
     const data = parsed.data;
     const duplicateKey = `res:${data.labId}:${data.supervisorContact.toLowerCase()}:${data.title.toLowerCase()}`;
-    if (checkDuplicateSubmission(duplicateKey)) {
+    if (isDuplicateSubmission(duplicateKey)) {
       return NextResponse.json(
         { error: "Идентичная запись уже была добавлена менее минуты назад." },
-        { status: 409 },
+        { status: 409, headers: NO_STORE_HEADERS },
       );
     }
 
@@ -100,12 +125,14 @@ export async function POST(request: NextRequest) {
       customFields: Object.keys(cleanedCustomFields).length > 0 ? cleanedCustomFields : undefined,
     });
 
-    return NextResponse.json({ ok: true, item: created }, { status: 201 });
+    recordSubmission(duplicateKey);
+
+    return NextResponse.json({ ok: true, item: created }, { status: 201, headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error("[POST /api/faculty/research] Error:", error);
     return NextResponse.json(
       { error: "Не удалось сохранить запись. Попробуйте снова позже." },
-      { status: 500 },
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 }

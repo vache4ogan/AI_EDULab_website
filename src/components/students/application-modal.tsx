@@ -63,7 +63,7 @@ export function ApplicationModal({
       studentFullName: "",
       studentEmail: "",
       universityType: "innopolis",
-      universityName: "Университет Иннополис",
+      universityName: "",
       educationLevel: "bachelor",
       studentTrack: mode === "ongoing_research" ? "already_researching" : "newcomer",
       currentResearchInfo: "",
@@ -86,7 +86,7 @@ export function ApplicationModal({
         studentFullName: "",
         studentEmail: "",
         universityType: "innopolis",
-        universityName: "Университет Иннополис",
+        universityName: "",
         educationLevel: "bachelor",
         studentTrack: mode === "ongoing_research" ? "already_researching" : "newcomer",
         currentResearchInfo: "",
@@ -123,7 +123,7 @@ export function ApplicationModal({
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         const message = data.error || "Не удалось отправить заявку.";
         setServerError(message);
@@ -424,7 +424,7 @@ export function ApplicationModal({
             )}
 
             <div className="flex flex-col-reverse gap-2.5 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 Отмена
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>

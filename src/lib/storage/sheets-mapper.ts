@@ -11,29 +11,55 @@ import {
   UniversityType,
 } from "@/lib/types/domain";
 
+const VALID_CATEGORIES = new Set<ResearchCategory>([
+  "research",
+  "paper",
+  "thesis",
+  "conference",
+  "student_task",
+]);
+const VALID_STATUSES = new Set<ResearchStatus>(["active", "planned", "recruiting", "completed"]);
+const VALID_AUDIENCES = new Set<TargetAudience>(["innopolis", "external", "both"]);
+const VALID_APP_STATUSES = new Set<ApplicationStatus>(["new", "in_review", "accepted", "rejected"]);
+const VALID_APP_TYPES = new Set<ApplicationType>(["project", "general", "ongoing_research"]);
+const VALID_UNI_TYPES = new Set<UniversityType>(["innopolis", "external"]);
+const VALID_EDU_LEVELS = new Set<EducationLevel>(["bachelor", "master", "phd", "other"]);
+const VALID_TRACKS = new Set<StudentTrack>(["newcomer", "already_researching"]);
+
+function parseEnum<T extends string>(value: string | undefined, valid: Set<T>, fallback: T): T {
+  const trimmed = value?.trim() as T | undefined;
+  return trimmed && valid.has(trimmed) ? trimmed : fallback;
+}
+
 /**
- * Column mapping adapter between domain models and Google Sheets rows.
- * Adjust column indices here once the final Google Sheets schema is approved.
- * This module never creates or renames sheets/headers automatically.
+ * Defense-in-depth against CSV/Spreadsheet Formula Injection.
+ * Escapes leading =, +, -, @, tab, or CR when writing untrusted values to sheets.
  */
+function sanitizeSheetCell(value: string): string {
+  if (!value) return "";
+  if (/^[=+\-@\t\r]/.test(value)) {
+    return `'${value}`;
+  }
+  return value;
+}
 
 export function researchItemToSheetRow(item: ResearchItem): string[] {
   return [
     item.id,
     item.labId,
-    item.labName,
+    sanitizeSheetCell(item.labName),
     item.category,
-    item.title,
-    item.shortSummary,
-    item.description,
-    item.researchDirection,
-    item.supervisorName,
-    item.supervisorRole,
-    item.supervisorContact,
-    item.requiredHelp,
-    item.requiredSkills.join(", "),
-    item.expectedOutcomes,
-    item.timeline,
+    sanitizeSheetCell(item.title),
+    sanitizeSheetCell(item.shortSummary),
+    sanitizeSheetCell(item.description),
+    sanitizeSheetCell(item.researchDirection),
+    sanitizeSheetCell(item.supervisorName),
+    sanitizeSheetCell(item.supervisorRole),
+    sanitizeSheetCell(item.supervisorContact),
+    sanitizeSheetCell(item.requiredHelp),
+    sanitizeSheetCell(item.requiredSkills.join(", ")),
+    sanitizeSheetCell(item.expectedOutcomes),
+    sanitizeSheetCell(item.timeline),
     item.targetAudience,
     item.isOpenForStudents ? "TRUE" : "FALSE",
     item.isPublic ? "TRUE" : "FALSE",
@@ -52,7 +78,10 @@ export function sheetRowToResearchItem(row: string[]): ResearchItem | null {
   let customFields: Record<string, string> | undefined;
   if (row[21]) {
     try {
-      customFields = JSON.parse(row[21]) as Record<string, string>;
+      const parsed = JSON.parse(row[21]);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        customFields = parsed as Record<string, string>;
+      }
     } catch {
       customFields = undefined;
     }
@@ -62,7 +91,7 @@ export function sheetRowToResearchItem(row: string[]): ResearchItem | null {
     id: row[0]?.trim() || "",
     labId: row[1]?.trim() || "lab-ai-edu",
     labName: row[2]?.trim() || "Лаборатория Университета Иннополис",
-    category: (row[3]?.trim() as ResearchCategory) || "research",
+    category: parseEnum(row[3], VALID_CATEGORIES, "research"),
     title: row[4]?.trim() || "",
     shortSummary: row[5]?.trim() || "",
     description: row[6]?.trim() || "",
@@ -77,10 +106,10 @@ export function sheetRowToResearchItem(row: string[]): ResearchItem | null {
       .filter(Boolean),
     expectedOutcomes: row[13]?.trim() || "",
     timeline: row[14]?.trim() || "",
-    targetAudience: (row[15]?.trim() as TargetAudience) || "both",
+    targetAudience: parseEnum(row[15], VALID_AUDIENCES, "both"),
     isOpenForStudents: (row[16] || "").toUpperCase() === "TRUE",
     isPublic: (row[17] || "").toUpperCase() === "TRUE",
-    status: (row[18]?.trim() as ResearchStatus) || "active",
+    status: parseEnum(row[18], VALID_STATUSES, "active"),
     createdAt: row[19]?.trim() || new Date().toISOString(),
     updatedAt: row[20]?.trim() || new Date().toISOString(),
     customFields,
@@ -94,20 +123,20 @@ export function applicationToSheetRow(app: StudentApplication): string[] {
     app.status,
     app.applicationType,
     app.researchId ?? "",
-    app.researchTitle ?? "",
+    sanitizeSheetCell(app.researchTitle ?? ""),
     app.labId ?? "",
-    app.labName ?? "",
-    app.supervisorName ?? "",
-    app.studentFullName,
-    app.studentEmail,
+    sanitizeSheetCell(app.labName ?? ""),
+    sanitizeSheetCell(app.supervisorName ?? ""),
+    sanitizeSheetCell(app.studentFullName),
+    sanitizeSheetCell(app.studentEmail),
     app.universityType,
-    app.universityName,
+    sanitizeSheetCell(app.universityName),
     app.educationLevel,
     app.studentTrack,
-    app.currentResearchInfo,
-    app.skills,
-    app.motivation,
-    app.links,
+    sanitizeSheetCell(app.currentResearchInfo),
+    sanitizeSheetCell(app.skills),
+    sanitizeSheetCell(app.motivation),
+    sanitizeSheetCell(app.links),
   ];
 }
 
@@ -119,8 +148,8 @@ export function sheetRowToApplication(row: string[]): StudentApplication | null 
   return {
     id: row[0]?.trim() || "",
     createdAt: row[1]?.trim() || new Date().toISOString(),
-    status: (row[2]?.trim() as ApplicationStatus) || "new",
-    applicationType: (row[3]?.trim() as ApplicationType) || "project",
+    status: parseEnum(row[2], VALID_APP_STATUSES, "new"),
+    applicationType: parseEnum(row[3], VALID_APP_TYPES, "project"),
     researchId: row[4]?.trim() || null,
     researchTitle: row[5]?.trim() || null,
     labId: row[6]?.trim() || null,
@@ -128,10 +157,10 @@ export function sheetRowToApplication(row: string[]): StudentApplication | null 
     supervisorName: row[8]?.trim() || null,
     studentFullName: row[9]?.trim() || "",
     studentEmail: row[10]?.trim() || "",
-    universityType: (row[11]?.trim() as UniversityType) || "innopolis",
+    universityType: parseEnum(row[11], VALID_UNI_TYPES, "innopolis"),
     universityName: row[12]?.trim() || "",
-    educationLevel: (row[13]?.trim() as EducationLevel) || "bachelor",
-    studentTrack: (row[14]?.trim() as StudentTrack) || "newcomer",
+    educationLevel: parseEnum(row[13], VALID_EDU_LEVELS, "bachelor"),
+    studentTrack: parseEnum(row[14], VALID_TRACKS, "newcomer"),
     currentResearchInfo: row[15]?.trim() || "",
     skills: row[16]?.trim() || "",
     motivation: row[17]?.trim() || "",

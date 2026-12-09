@@ -7,9 +7,12 @@ export function cn(...inputs: ClassValue[]) {
 
 export function generateEntityId(prefix: "RES" | "APP"): string {
   const year = new Date().getFullYear();
-  const randomPart = Math.random().toString(36).slice(2, 6).toUpperCase();
-  const timePart = Date.now().toString(36).slice(-4).toUpperCase();
-  return `${prefix}-${year}-${timePart}${randomPart}`;
+  const bytes = new Uint8Array(4);
+  globalThis.crypto.getRandomValues(bytes);
+  const randomHex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
+  return `${prefix}-${year}-${randomHex}`;
 }
 
 export function formatRuDate(isoString: string): string {

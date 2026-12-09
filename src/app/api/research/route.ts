@@ -1,27 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getResearchRepository } from "@/lib/storage";
-import { ResearchCategory, TargetAudience } from "@/lib/types/domain";
+import { publicResearchQuerySchema } from "@/lib/validation/schemas";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
-  const q = searchParams.get("q") ?? undefined;
-  const labId = searchParams.get("labId") ?? undefined;
-  const category = (searchParams.get("category") as ResearchCategory | "all" | null) ?? undefined;
-  const direction = searchParams.get("direction") ?? undefined;
-  const audience = (searchParams.get("audience") as TargetAudience | "all" | null) ?? undefined;
-  const onlyOpen = searchParams.get("onlyOpen") === "true";
+
+  const parsed = publicResearchQuerySchema.safeParse({
+    q: searchParams.get("q") ?? undefined,
+    labId: searchParams.get("labId") ?? undefined,
+    category: searchParams.get("category") ?? undefined,
+    direction: searchParams.get("direction") ?? undefined,
+    audience: searchParams.get("audience") ?? undefined,
+    onlyOpen: searchParams.get("onlyOpen") === "true" ? true : undefined,
+  });
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Некорректные параметры фильтрации." },
+      { status: 400 },
+    );
+  }
 
   try {
-
     const repo = getResearchRepository();
-    const items = await repo.listPublicResearch({
-      q,
-      labId,
-      category,
-      direction,
-      audience,
-      onlyOpen,
-    });
+    const items = await repo.listPublicResearch(parsed.data);
 
     return NextResponse.json({
       items,

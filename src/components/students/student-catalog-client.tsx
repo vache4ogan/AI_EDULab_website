@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Globe, RotateCcw, Search, Send } from "lucide-react";
 import { ResearchCategoryBadge } from "@/components/research/category-badge";
 import { ApplicationModal } from "@/components/students/application-modal";
@@ -18,6 +19,8 @@ import {
   TargetAudience,
 } from "@/lib/types/domain";
 
+const VALID_LAB_IDS = new Set(LABORATORIES.map((lab) => lab.id));
+
 interface StudentCatalogClientProps {
   initialProjects: PublicResearchItem[];
   initialLabId?: string;
@@ -26,12 +29,14 @@ interface StudentCatalogClientProps {
 
 export function StudentCatalogClient({
   initialProjects,
-  initialLabId = "all",
+  initialLabId,
   initialProjectId,
 }: StudentCatalogClientProps) {
-  const [projects] = useState<PublicResearchItem[]>(initialProjects);
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedLab, setSelectedLab] = useState(initialLabId || "all");
+  const [selectedLab, setSelectedLab] = useState(() =>
+    initialLabId && VALID_LAB_IDS.has(initialLabId) ? initialLabId : "all",
+  );
   const [selectedCategory, setSelectedCategory] = useState<ResearchCategory | "all">("all");
   const [selectedDirection, setSelectedDirection] = useState("all");
   const [selectedAudience, setSelectedAudience] = useState<TargetAudience | "all">("all");
@@ -49,15 +54,15 @@ export function StudentCatalogClient({
 
   const directions = useMemo(() => {
     const set = new Set<string>();
-    projects.forEach((p) => {
+    initialProjects.forEach((p) => {
       if (p.researchDirection) set.add(p.researchDirection);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, "ru"));
-  }, [projects]);
+  }, [initialProjects]);
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return projects.filter((item) => {
+    return initialProjects.filter((item) => {
       if (selectedLab !== "all" && item.labId !== selectedLab) return false;
       if (selectedCategory !== "all" && item.category !== selectedCategory) return false;
       if (selectedDirection !== "all" && item.researchDirection !== selectedDirection) return false;
@@ -82,7 +87,14 @@ export function StudentCatalogClient({
       }
       return true;
     });
-  }, [projects, searchQuery, selectedLab, selectedCategory, selectedDirection, selectedAudience]);
+  }, [
+    initialProjects,
+    searchQuery,
+    selectedLab,
+    selectedCategory,
+    selectedDirection,
+    selectedAudience,
+  ]);
 
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
@@ -91,12 +103,39 @@ export function StudentCatalogClient({
     selectedDirection !== "all" ||
     selectedAudience !== "all";
 
+  const syncUrl = (nextLab: string, nextProjectId: string | null) => {
+    const params = new URLSearchParams();
+    if (nextLab && nextLab !== "all") params.set("lab", nextLab);
+    if (nextProjectId) params.set("project", nextProjectId);
+    const qs = params.toString();
+    router.replace(qs ? `/students?${qs}` : "/students", { scroll: false });
+  };
+
+  const handleLabChange = (lab: string) => {
+    setSelectedLab(lab);
+    syncUrl(lab, detailOpen ? (detailProject?.id ?? null) : null);
+  };
+
+  const handleOpenDetail = (project: PublicResearchItem) => {
+    setDetailProject(project);
+    setDetailOpen(true);
+    syncUrl(selectedLab, project.id);
+  };
+
+  const handleDetailOpenChange = (open: boolean) => {
+    setDetailOpen(open);
+    if (!open) {
+      syncUrl(selectedLab, null);
+    }
+  };
+
   const resetFilters = () => {
     setSearchQuery("");
     setSelectedLab("all");
     setSelectedCategory("all");
     setSelectedDirection("all");
     setSelectedAudience("all");
+    syncUrl("all", null);
   };
 
   const openProjectApplication = (project: PublicResearchItem) => {
@@ -160,7 +199,7 @@ export function StudentCatalogClient({
             <Select
               id="filter-lab"
               value={selectedLab}
-              onChange={(e) => setSelectedLab(e.target.value)}
+              onChange={(e) => handleLabChange(e.target.value)}
             >
               <option value="all">Все лаборатории</option>
               {LABORATORIES.map((lab) => (
@@ -264,11 +303,7 @@ export function StudentCatalogClient({
           {filteredProjects.map((project) => (
             <article
               key={project.id}
-              onClick={() => {
-                setDetailProject(project);
-                setDetailOpen(true);
-              }}
-              className="group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 transition-all hover:border-emerald-300 hover:shadow-xs cursor-pointer"
+              className="group relative flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 transition-all hover:border-emerald-300 hover:shadow-xs focus-within:ring-2 focus-within:ring-emerald-600/30"
             >
               <div>
                 <div className="mb-3 flex items-center justify-between gap-2">
@@ -305,12 +340,9 @@ export function StudentCatalogClient({
                 <span className="truncate text-xs text-slate-500">{project.supervisorName}</span>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDetailProject(project);
-                    setDetailOpen(true);
-                  }}
-                  className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 group-hover:text-emerald-800 cursor-pointer"
+                  onClick={() => handleOpenDetail(project)}
+                  aria-label={`Подробнее о проекте «${project.title}»`}
+                  className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 group-hover:text-emerald-800 cursor-pointer after:absolute after:inset-0 focus-visible:outline-none"
                 >
                   Подробнее
                   <ArrowRight
@@ -328,7 +360,7 @@ export function StudentCatalogClient({
       <ProjectDetailModal
         project={detailProject}
         open={detailOpen}
-        onOpenChange={setDetailOpen}
+        onOpenChange={handleDetailOpenChange}
         onApply={openProjectApplication}
       />
 

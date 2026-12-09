@@ -99,9 +99,10 @@ export class DemoRepository implements ResearchRepository {
   }
 
   async createApplication(input: CreateApplicationInput): Promise<StudentApplication> {
-    const relatedResearch = input.researchId
-      ? this.researchItems.find((item) => item.id === input.researchId) ?? null
-      : null;
+    const relatedResearch =
+      input.applicationType === "project" && input.researchId
+        ? await this.getPublicResearchById(input.researchId)
+        : null;
 
     const preferredLab = input.preferredLabId
       ? LABORATORIES.find((lab) => lab.id === input.preferredLabId) ?? null

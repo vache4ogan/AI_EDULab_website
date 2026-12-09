@@ -1,20 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { notifySupervisorAboutApplication } from "@/lib/notifications/email-notifier";
 import {
-  checkDuplicateSubmission,
   checkHoneypot,
   checkRateLimit,
   getClientFingerprint,
+  isDuplicateSubmission,
+  recordSubmission,
 } from "@/lib/security/anti-spam";
 import { getResearchRepository } from "@/lib/storage";
 import { createApplicationSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: NextRequest) {
+  let body: unknown;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Некорректный формат JSON в запросе." }, { status: 400 });
+  }
+
+  try {
+    const rawBody = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
 
     // Silent drop for honeypot bots
-    if (checkHoneypot(typeof body?.website === "string" ? body.website : "")) {
+    if (checkHoneypot(typeof rawBody.website === "string" ? rawBody.website : "")) {
       return NextResponse.json(
         {
           ok: true,
@@ -35,7 +43,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const parsed = createApplicationSchema.safeParse(body);
+    const parsed = createApplicationSchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
         {
@@ -47,8 +55,9 @@ export async function POST(request: NextRequest) {
     }
 
     const data = parsed.data;
-    const duplicateKey = `app:${data.studentEmail.toLowerCase()}:${data.applicationType}:${data.researchId ?? "general"}:${data.motivation.slice(0, 80)}`;
-    if (checkDuplicateSubmission(duplicateKey)) {
+    const normalizedResearchId = data.applicationType === "project" ? (data.researchId ?? null) : null;
+    const duplicateKey = `app:${data.studentEmail.toLowerCase()}:${data.applicationType}:${normalizedResearchId ?? "general"}:${data.motivation.slice(0, 80)}`;
+    if (isDuplicateSubmission(duplicateKey)) {
       return NextResponse.json(
         {
           error: "Похожая заявка уже была отправлена менее минуты назад. Повторная отправка заблокирована.",
@@ -59,14 +68,25 @@ export async function POST(request: NextRequest) {
 
     const repo = getResearchRepository();
 
-    // If tied to a specific research item, verify it exists and is public
     let supervisorContact: string | null = null;
-    if (data.applicationType === "project" && data.researchId) {
-      const research = await repo.getResearchById(data.researchId);
+    if (data.applicationType === "project" && normalizedResearchId) {
+      const research = await repo.getResearchById(normalizedResearchId);
       if (!research || !research.isPublic) {
         return NextResponse.json(
           { error: "Выбранное исследование недоступно для подачи заявки." },
           { status: 404 },
+        );
+      }
+      if (!research.isOpenForStudents) {
+        return NextResponse.json(
+          { error: "Набор студентов на выбранное исследование сейчас закрыт." },
+          { status: 409 },
+        );
+      }
+      if (research.targetAudience !== "both" && research.targetAudience !== data.universityType) {
+        return NextResponse.json(
+          { error: "Это исследование доступно только для указанной в карточке аудитории вузов." },
+          { status: 403 },
         );
       }
       supervisorContact = research.supervisorContact;
@@ -74,8 +94,8 @@ export async function POST(request: NextRequest) {
 
     const application = await repo.createApplication({
       applicationType: data.applicationType,
-      researchId: data.researchId ?? null,
-      preferredLabId: data.preferredLabId ?? null,
+      researchId: normalizedResearchId,
+      preferredLabId: data.preferredLabId || null,
       studentFullName: data.studentFullName,
       studentEmail: data.studentEmail,
       universityType: data.universityType,
@@ -89,8 +109,12 @@ export async function POST(request: NextRequest) {
       links: data.links ?? "",
     });
 
-    // Optional non-blocking email notification hook
-    await notifySupervisorAboutApplication(application, supervisorContact);
+    recordSubmission(duplicateKey);
+
+    // Non-blocking background email notification after response is sent
+    after(async () => {
+      await notifySupervisorAboutApplication(application, supervisorContact);
+    });
 
     return NextResponse.json(
       {

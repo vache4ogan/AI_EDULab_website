@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, LockKeyhole, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -36,7 +36,7 @@ export function FacultyLoginGate({ demoPasswordMode }: FacultyLoginGateProps) {
         body: JSON.stringify({ password }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setError(data.error || "Неверный пароль доступа.");
         return;
@@ -58,7 +58,9 @@ export function FacultyLoginGate({ demoPasswordMode }: FacultyLoginGateProps) {
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-800 border border-slate-200">
             <LockKeyhole className="h-5 w-5" aria-hidden="true" />
           </div>
-          <CardTitle className="text-xl">Раздел для преподавателей</CardTitle>
+          <h1 className="text-xl font-semibold leading-snug tracking-tight text-slate-900">
+            Раздел для преподавателей
+          </h1>
           <CardDescription>
             Вход защищён серверным паролем на этапе MVP. В следующих версиях будет подключён единый
             вход Университета Иннополис (SSO).

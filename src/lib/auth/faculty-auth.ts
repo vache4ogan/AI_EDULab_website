@@ -7,58 +7,82 @@ const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 hours
 const DEV_FALLBACK_PASSWORD = "innopolis-faculty-demo";
 const DEV_FALLBACK_SECRET = "iu-research-portal-dev-session-secret-change-in-prod";
 
-function getConfiguredPassword(): string {
-  return process.env.FACULTY_ACCESS_PASSWORD?.trim() || DEV_FALLBACK_PASSWORD;
+function isProd(): boolean {
+  return process.env.NODE_ENV === "production";
 }
 
-function getSessionSecret(): string {
-  return process.env.SESSION_SECRET?.trim() || DEV_FALLBACK_SECRET;
+function getConfiguredPassword(): string | null {
+  const configured = process.env.FACULTY_ACCESS_PASSWORD;
+  if (configured && configured.length > 0) {
+    return configured;
+  }
+  return isProd() ? null : DEV_FALLBACK_PASSWORD;
+}
+
+function getSessionSecret(): string | null {
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured && configured.length >= 32) {
+    return configured;
+  }
+  return isProd() ? null : DEV_FALLBACK_SECRET;
 }
 
 export function isUsingDemoPassword(): boolean {
-  return !process.env.FACULTY_ACCESS_PASSWORD?.trim();
+  return !isProd() && !process.env.FACULTY_ACCESS_PASSWORD;
 }
 
-function signPayload(payload: string): string {
-  return crypto
-    .createHmac("sha256", getSessionSecret())
-    .update(payload)
-    .digest("base64url");
+export function isAuthConfigured(): boolean {
+  return Boolean(getConfiguredPassword() && getSessionSecret());
 }
 
-function safeEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, "utf8");
-  const bufB = Buffer.from(b, "utf8");
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+function signPayload(payload: string, secret: string): string {
+  return crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  // Hash both strings to fixed 32-byte digests so timing never leaks length
+  const hashA = crypto.createHash("sha256").update(a, "utf8").digest();
+  const hashB = crypto.createHash("sha256").update(b, "utf8").digest();
+  return crypto.timingSafeEqual(hashA, hashB);
 }
 
 /**
  * Verifies the temporary MVP faculty password on the server.
- * Isolated behind this module so it can be replaced with Innopolis University SSO (OIDC).
+ * Fails closed in production if FACULTY_ACCESS_PASSWORD or SESSION_SECRET is missing.
  */
 export function verifyFacultyPassword(inputPassword: string): boolean {
   const expected = getConfiguredPassword();
-  return safeEqual(inputPassword.trim(), expected);
+  const secret = getSessionSecret();
+  if (!expected || !secret) {
+    return false;
+  }
+  return timingSafeStringEqual(inputPassword, expected);
 }
 
 export function createSessionToken(): string {
+  const secret = getSessionSecret();
+  if (!secret) {
+    throw new Error("SESSION_SECRET is not configured for production.");
+  }
   const expiresAt = Date.now() + SESSION_TTL_SECONDS * 1000;
   const payload = Buffer.from(JSON.stringify({ role: "faculty", exp: expiresAt })).toString(
     "base64url",
   );
-  const signature = signPayload(payload);
+  const signature = signPayload(payload, secret);
   return `${payload}.${signature}`;
 }
 
 export function verifySessionToken(token?: string | null): boolean {
   if (!token) return false;
+  const secret = getSessionSecret();
+  if (!secret) return false;
+
   const parts = token.split(".");
   if (parts.length !== 2) return false;
   const [payload, signature] = parts;
-  const expectedSig = signPayload(payload);
+  const expectedSig = signPayload(payload, secret);
 
-  if (!safeEqual(signature, expectedSig)) {
+  if (!timingSafeStringEqual(signature, expectedSig)) {
     return false;
   }
 
@@ -84,7 +108,7 @@ export function getFacultyCookieOptions() {
     name: FACULTY_COOKIE_NAME,
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure: isProd(),
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
   };

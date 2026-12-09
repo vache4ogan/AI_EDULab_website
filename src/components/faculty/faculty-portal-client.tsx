@@ -44,15 +44,20 @@ export function FacultyPortalClient({
 }: FacultyPortalClientProps) {
   const router = useRouter();
   const [researchItems, setResearchItems] = useState<ResearchItem[]>(initialResearch);
-  const [applications] = useState<StudentApplication[]>(initialApplications);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
     try {
-      await fetch("/api/faculty/auth", { method: "DELETE" });
+      const response = await fetch("/api/faculty/auth", { method: "DELETE" });
+      if (!response.ok) {
+        toast.error("Не удалось завершить сессию. Попробуйте снова.");
+        return;
+      }
       toast.success("Вы вышли из раздела преподавателей");
       router.refresh();
+    } catch {
+      toast.error("Ошибка сети при выходе из кабинета.");
     } finally {
       setIsLoggingOut(false);
     }
@@ -60,7 +65,10 @@ export function FacultyPortalClient({
 
   const handleCreated = (newItem: ResearchItem) => {
     setResearchItems((prev) => [newItem, ...prev]);
+    router.refresh();
   };
+
+  const applications = initialApplications;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
@@ -183,10 +191,12 @@ export function FacultyPortalClient({
                     MVP выполняется ответственными сотрудниками в Google Sheets.
                   </CardDescription>
                 </div>
-                <Badge variant="outline" className="w-fit">
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                  Синхронизация с Google Sheets
-                </Badge>
+                {storageStatus.mode === "google_sheets" && (
+                  <Badge variant="outline" className="w-fit">
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                    Синхронизация с Google Sheets
+                  </Badge>
+                )}
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
