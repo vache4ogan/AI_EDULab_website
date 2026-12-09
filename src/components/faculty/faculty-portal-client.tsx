@@ -64,32 +64,27 @@ export function FacultyPortalClient({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Top Header & Storage Indicator */}
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-start">
+      {/* Top Header */}
+      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={storageStatus.mode === "google_sheets" ? "emerald" : "amber"}>
-              <Database className="h-3 w-3" aria-hidden="true" />
-              {storageStatus.mode === "google_sheets"
-                ? storageStatus.writeEnabled
-                  ? "Google Sheets API (чтение и запись)"
-                  : "Google Sheets API (безопасный режим чтения)"
-                : "Демо-хранилище (структура Google Sheets на согласовании)"}
-            </Badge>
-          </div>
-          <h1 className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            Кабинет преподавателей и лабораторий
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            Кабинет преподавателей
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Публикация научной деятельности, управление видимостью записей и просмотр входящих
-            студенческих заявок.
+            Добавление исследований и задач, управление публичностью и просмотр заявок студентов.
           </p>
         </div>
 
-        <Button variant="outline" size="sm" onClick={handleLogout} disabled={isLoggingOut}>
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          Выйти
-        </Button>
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+            <Database className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            {storageStatus.mode === "google_sheets" ? "Google Sheets" : "Демо-данные"}
+          </span>
+          <Button variant="outline" size="sm" onClick={handleLogout} disabled={isLoggingOut}>
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            Выйти
+          </Button>
+        </div>
       </div>
 
       {/* Tabs */}

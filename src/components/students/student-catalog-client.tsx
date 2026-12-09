@@ -1,23 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  Filter,
-  Globe,
-  RotateCcw,
-  Search,
-  Send,
-  UserCheck,
-} from "lucide-react";
-import {
-  ResearchCategoryBadge,
-  ResearchStatusBadge,
-} from "@/components/research/category-badge";
+import { ArrowRight, Globe, RotateCcw, Search, Send } from "lucide-react";
+import { ResearchCategoryBadge } from "@/components/research/category-badge";
 import { ApplicationModal } from "@/components/students/application-modal";
 import { ProjectDetailModal } from "@/components/students/project-detail-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { LABORATORIES } from "@/lib/data/seed";
@@ -26,7 +15,6 @@ import {
   PublicResearchItem,
   RESEARCH_CATEGORY_LABELS,
   ResearchCategory,
-  TARGET_AUDIENCE_LABELS,
   TargetAudience,
 } from "@/lib/types/domain";
 
@@ -128,12 +116,11 @@ export function StudentCatalogClient({
       {/* Page Intro */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="max-w-2xl">
-          <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-900">
             Каталог исследований и задач
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
-            Выбирайте открытые исследования, научные статьи, темы ВКР и задачи лабораторий
-            Университета Иннополис.
+          <p className="mt-1.5 text-sm text-slate-600">
+            Выберите интересный проект или оставьте общую заявку на участие в научной работе.
           </p>
         </div>
 
@@ -144,24 +131,7 @@ export function StudentCatalogClient({
       </div>
 
       {/* Search & Filters */}
-      <search className="mt-7 rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
-        <div className="flex items-center justify-between gap-2 pb-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <Filter className="h-3.5 w-3.5" aria-hidden="true" />
-            Поиск и фильтрация каталога
-          </div>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              Сбросить фильтры
-            </button>
-          )}
-        </div>
-
+      <search className="mt-6 rounded-xl border border-slate-200 bg-white p-4">
         <div className="grid gap-3 md:grid-cols-12">
           <div className="relative md:col-span-4">
             <label htmlFor="catalog-search" className="sr-only">
@@ -176,7 +146,7 @@ export function StudentCatalogClient({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Ключевые слова, навыки, LLM, ROS..."
+              placeholder="Поиск по названию, навыкам, темам..."
               className="pl-9"
               autoCorrect="off"
               spellCheck={false}
@@ -185,7 +155,7 @@ export function StudentCatalogClient({
 
           <div className="md:col-span-3">
             <label htmlFor="filter-lab" className="sr-only">
-              Фильтр по лаборатории
+              Лаборатория
             </label>
             <Select
               id="filter-lab"
@@ -203,7 +173,7 @@ export function StudentCatalogClient({
 
           <div className="md:col-span-2">
             <label htmlFor="filter-category" className="sr-only">
-              Фильтр по типу активности
+              Тип
             </label>
             <Select
               id="filter-category"
@@ -221,7 +191,7 @@ export function StudentCatalogClient({
 
           <div className="md:col-span-3">
             <label htmlFor="filter-direction" className="sr-only">
-              Фильтр по направлению
+              Направление
             </label>
             <Select
               id="filter-direction"
@@ -238,7 +208,7 @@ export function StudentCatalogClient({
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -246,121 +216,110 @@ export function StudentCatalogClient({
                 setSelectedAudience((prev) => (prev === "external" ? "all" : "external"))
               }
               aria-pressed={selectedAudience === "external"}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                 selectedAudience === "external"
                   ? "border-emerald-300 bg-emerald-50 text-emerald-800"
                   : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
               }`}
             >
               <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-              Доступно внешним университетам
+              Открыто внешним вузам
             </button>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                Сбросить
+              </button>
+            )}
           </div>
 
           <p className="text-xs text-slate-500" role="status" aria-live="polite">
-            Найдено записей: <span className="font-semibold text-slate-900">{filteredProjects.length}</span> из{" "}
-            {projects.length}
+            Показано: <span className="font-medium text-slate-900">{filteredProjects.length}</span>
           </p>
         </div>
       </search>
 
       {/* Results Grid */}
       {filteredProjects.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-          <p className="text-base font-semibold text-slate-900">
-            По заданным фильтрам ничего не найдено
+        <div className="mt-8 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+          <p className="text-sm font-medium text-slate-900">
+            По выбранным фильтрам проектов не найдено
           </p>
-          <p className="mt-1.5 text-sm text-slate-500">
-            Попробуйте изменить запрос, сбросить фильтры или отправьте общую научную заявку.
+          <p className="mt-1 text-xs text-slate-500">
+            Сбросьте фильтры или отправьте общую заявку через кнопку выше.
           </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <Button variant="outline" onClick={resetFilters}>
+          <div className="mt-4">
+            <Button variant="outline" size="sm" onClick={resetFilters}>
               Сбросить фильтры
             </Button>
-            <Button onClick={openGeneralApplication}>Оставить общую заявку</Button>
           </div>
         </div>
       ) : (
-        <div className="mt-7 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {filteredProjects.map((project) => (
-            <Card
+            <article
               key={project.id}
-              className="flex flex-col justify-between transition-all hover:border-slate-300 hover:shadow-sm"
+              onClick={() => {
+                setDetailProject(project);
+                setDetailOpen(true);
+              }}
+              className="group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 transition-all hover:border-emerald-300 hover:shadow-xs cursor-pointer"
             >
-              <CardHeader className="pb-3">
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <ResearchCategoryBadge category={project.category} />
-                    <ResearchStatusBadge status={project.status} />
-                  </div>
-                  <span className="font-mono text-[11px] text-slate-400">{project.id}</span>
-                </div>
-
-                <CardTitle className="text-base leading-snug">{project.title}</CardTitle>
-                <p className="text-xs font-medium text-emerald-800">{project.labName}</p>
-              </CardHeader>
-
-              <CardContent className="flex flex-1 flex-col justify-between gap-4">
-                <div className="space-y-3">
-                  <p className="text-sm leading-relaxed text-slate-600 line-clamp-3">
-                    {project.shortSummary}
-                  </p>
-
-                  <div className="space-y-1 text-xs text-slate-500">
-                    <p className="flex items-center gap-1.5">
-                      <UserCheck className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{project.supervisorName}</span>
-                    </p>
-                    <p className="flex items-center gap-1.5">
-                      <Globe className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                      <span className="truncate">
-                        {TARGET_AUDIENCE_LABELS[project.targetAudience]}
-                      </span>
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {project.requiredSkills.slice(0, 4).map((skill) => (
-                      <Badge key={skill} variant="muted" className="font-normal">
-                        {skill}
-                      </Badge>
-                    ))}
-                    {project.requiredSkills.length > 4 && (
-                      <Badge variant="muted" className="font-normal">
-                        +{project.requiredSkills.length - 4}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 border-t border-slate-100 pt-3.5">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => {
-                      setDetailProject(project);
-                      setDetailOpen(true);
-                    }}
-                  >
-                    Подробнее
-                  </Button>
-                  {project.isOpenForStudents ? (
-                    <Button
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => openProjectApplication(project)}
-                    >
-                      Откликнуться
-                    </Button>
-                  ) : (
-                    <Button variant="ghost" size="sm" className="flex-1" disabled>
-                      Набор закрыт
-                    </Button>
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <ResearchCategoryBadge category={project.category} />
+                  {project.targetAudience !== "innopolis" && (
+                    <span className="text-[11px] text-slate-400">Внешние вузы</span>
                   )}
                 </div>
-              </CardContent>
-            </Card>
+
+                <h2 className="text-base font-semibold leading-snug text-slate-900 group-hover:text-emerald-800 transition-colors line-clamp-2">
+                  {project.title}
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">{project.labName}</p>
+
+                <p className="mt-3 text-sm leading-relaxed text-slate-600 line-clamp-2">
+                  {project.shortSummary}
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-1.5">
+                  {project.requiredSkills.slice(0, 3).map((skill) => (
+                    <Badge key={skill} variant="muted" className="font-normal">
+                      {skill}
+                    </Badge>
+                  ))}
+                  {project.requiredSkills.length > 3 && (
+                    <Badge variant="muted" className="font-normal">
+                      +{project.requiredSkills.length - 3}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
+                <span className="truncate text-xs text-slate-500">{project.supervisorName}</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDetailProject(project);
+                    setDetailOpen(true);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 group-hover:text-emerald-800 cursor-pointer"
+                >
+                  Подробнее
+                  <ArrowRight
+                    className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </article>
           ))}
         </div>
       )}
