@@ -26,7 +26,11 @@ export const metadata: Metadata = {
     "Единая исследовательская платформа научно-исследовательских лабораторий Университета Иннополис. Инициатор проекта — лаборатория «ИИ в образовании».",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html lang="ru" className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-[#fafbfd] text-slate-900">
