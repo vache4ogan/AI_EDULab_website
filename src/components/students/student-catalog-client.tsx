@@ -2,15 +2,11 @@
 
 import { useMemo, useState } from "react";
 import {
-  ArrowRight,
-  BookOpen,
-  Compass,
   Filter,
   Globe,
   RotateCcw,
   Search,
   Send,
-  Sparkles,
   UserCheck,
 } from "lucide-react";
 import {
@@ -127,72 +123,28 @@ export function StudentCatalogClient({
     setAppModalOpen(true);
   };
 
-  const openOngoingResearchApplication = () => {
-    setAppMode("ongoing_research");
-    setAppProject(null);
-    setAppModalOpen(true);
-  };
-
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
       {/* Page Intro */}
-      <div className="max-w-3xl">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          Публичный каталог исследований · Иннополис и внешние вузы
-        </div>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
-          Исследования и научные задачи для студентов
-        </h1>
-        <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
-          Выбирайте открытые исследования, темы ВКР, научные статьи и прикладные задачи лабораторий
-          Университета Иннополис или оставьте заявку по своему научному профилю.
-        </p>
-      </div>
-
-      {/* Two Student Scenarios */}
-      <div className="mt-7 grid gap-4 md:grid-cols-2">
-        <div className="flex flex-col justify-between rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-5">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <Compass className="h-4.5 w-4.5 text-emerald-700" aria-hidden="true" />
-              Только хотите присоединиться к науке?
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              Изучите каталог ниже и откликнитесь на конкретную задачу. Если не нашли точного
-              совпадения, отправьте общую заявку — мы поможем подобрать лабораторию.
-            </p>
-          </div>
-          <div className="mt-4">
-            <Button variant="default" size="sm" onClick={openGeneralApplication}>
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              Оставить общую заявку
-            </Button>
-          </div>
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="max-w-2xl">
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
+            Каталог исследований и задач
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
+            Выбирайте открытые исследования, научные статьи, темы ВКР и задачи лабораторий
+            Университета Иннополис.
+          </p>
         </div>
 
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <BookOpen className="h-4.5 w-4.5 text-slate-700" aria-hidden="true" />
-              Уже работаете над исследованием?
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              Ведёте собственную тему, ВКР или статью и ищете научную группу, соавторов,
-              вычислительные ресурсы или публикационный трек в лабораториях Иннополиса?
-            </p>
-          </div>
-          <div className="mt-4">
-            <Button variant="outline" size="sm" onClick={openOngoingResearchApplication}>
-              Рассказать о своём исследовании
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
+        <Button onClick={openGeneralApplication} className="w-full sm:w-auto shrink-0">
+          <Send className="h-4 w-4" aria-hidden="true" />
+          Оставить заявку
+        </Button>
       </div>
 
       {/* Search & Filters */}
-      <search className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
+      <search className="mt-7 rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
         <div className="flex items-center justify-between gap-2 pb-3">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
             <Filter className="h-3.5 w-3.5" aria-hidden="true" />
