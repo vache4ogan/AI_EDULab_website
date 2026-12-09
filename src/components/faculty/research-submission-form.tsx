@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2, Loader2, PlusCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, Loader2, PlusCircle } from "lucide-react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ interface ResearchSubmissionFormProps {
 export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [lastCreatedId, setLastCreatedId] = useState<string | null>(null);
+  const [showExtraFields, setShowExtraFields] = useState(false);
 
   const form = useForm<CreateResearchFormValues>({
     resolver: zodResolver(createResearchSchema),
@@ -125,11 +126,9 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
   return (
     <Card className="border-slate-200">
       <CardHeader>
-        <CardTitle className="text-xl">Добавить научную запись или задачу</CardTitle>
+        <CardTitle className="text-lg">Новая научная запись</CardTitle>
         <CardDescription>
-          Опубликуйте информацию об исследовании, планируемой статье, теме ВКР (MSc/PhD),
-          конференции или задаче для студентов. Структура полей легко расширяется под утверждённую
-          схему Google Sheets.
+          Опубликуйте исследование, статью, тему ВКР или задачу — запись сразу появится в реестре.
         </CardDescription>
       </CardHeader>
 
@@ -142,9 +141,7 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
           >
             <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
             <div>
-              Запись сохранена с идентификатором{" "}
-              <span className="font-mono font-semibold">{lastCreatedId}</span> и уже доступна в
-              реестре.
+              Запись сохранена (<span className="font-mono font-semibold">{lastCreatedId}</span>).
             </div>
           </div>
         )}
@@ -168,8 +165,8 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
 
           {/* Section 1: Lab & Category */}
           <fieldset className="space-y-4">
-            <legend className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              1. Лаборатория и тип активности
+            <legend className="text-sm font-medium text-slate-900">
+              Лаборатория и тип активности
             </legend>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -239,8 +236,8 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
 
           {/* Section 2: Supervisor */}
           <fieldset className="space-y-4 border-t border-slate-100 pt-5">
-            <legend className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              2. Ответственный преподаватель / руководитель
+            <legend className="text-sm font-medium text-slate-900">
+              Ответственный преподаватель
             </legend>
 
             <div className="grid gap-4 sm:grid-cols-3">
@@ -303,8 +300,8 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
 
           {/* Section 3: Description & Requirements */}
           <fieldset className="space-y-4 border-t border-slate-100 pt-5">
-            <legend className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              3. Описание работы и требуемая помощь
+            <legend className="text-sm font-medium text-slate-900">
+              Описание и задачи для студентов
             </legend>
 
             <div className="space-y-1.5">
@@ -442,57 +439,70 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
             </div>
           </fieldset>
 
-          {/* Section 4: Extensible Extra Fields */}
+          {/* Collapsible Extra Fields */}
           {visibleExtraFields.length > 0 && (
-            <fieldset className="space-y-4 border-t border-slate-100 pt-5">
-              <legend className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                4. Дополнительные поля (расширяемая схема)
-              </legend>
+            <div className="border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setShowExtraFields((prev) => !prev)}
+                aria-expanded={showExtraFields}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 hover:text-slate-950 cursor-pointer"
+              >
+                <ChevronDown
+                  className={`h-4 w-4 text-slate-400 transition-transform ${
+                    showExtraFields ? "rotate-180" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+                Дополнительные поля
+              </button>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                {visibleExtraFields.map((field) => (
-                  <div key={field.key} className="space-y-1.5">
-                    <Label htmlFor={`extra-${field.key}`}>{field.label}</Label>
-                    {field.type === "textarea" ? (
-                      <Textarea
-                        id={`extra-${field.key}`}
-                        rows={2}
-                        placeholder={field.placeholder}
-                        {...form.register(`customFields.${field.key}`)}
-                      />
-                    ) : (
-                      <Input
-                        id={`extra-${field.key}`}
-                        type={field.type === "url" ? "url" : "text"}
-                        placeholder={field.placeholder}
-                        {...form.register(`customFields.${field.key}`)}
-                      />
-                    )}
-                    {field.helperText && (
-                      <p className="text-xs text-slate-500">{field.helperText}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </fieldset>
+              {showExtraFields && (
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {visibleExtraFields.map((field) => (
+                    <div key={field.key} className="space-y-1.5">
+                      <Label htmlFor={`extra-${field.key}`}>
+                        {field.label.replace(/\s*\(опционально\)/i, "")}
+                      </Label>
+                      {field.type === "textarea" ? (
+                        <Textarea
+                          id={`extra-${field.key}`}
+                          rows={2}
+                          placeholder={field.placeholder}
+                          {...form.register(`customFields.${field.key}`)}
+                        />
+                      ) : (
+                        <Input
+                          id={`extra-${field.key}`}
+                          type={field.type === "url" ? "url" : "text"}
+                          placeholder={field.placeholder}
+                          {...form.register(`customFields.${field.key}`)}
+                        />
+                      )}
+                      {field.helperText && (
+                        <p className="text-xs text-slate-500">{field.helperText}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
-          {/* Section 5: Visibility & Student Access */}
+          {/* Visibility & Student Access */}
           <fieldset className="space-y-3 border-t border-slate-100 pt-5">
-            <legend className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              5. Доступность и публикация
-            </legend>
+            <legend className="text-sm font-medium text-slate-900">Доступность и публикация</legend>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5">
                 <div>
                   <Label htmlFor="switch-open-students" className="text-sm font-medium text-slate-900">
-                    Доступно для участия студентов
+                    Открыто для заявок студентов
                   </Label>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-0.5 text-xs text-slate-500">
                     {isOpenForStudents
-                      ? "Студенты смогут подать заявку на участие в этом проекте."
-                      : "Кнопка отклика будет отключена (только информационная запись)."}
+                      ? "Студенты смогут откликнуться на этот проект."
+                      : "Кнопка отклика скрыта (информационная запись)."}
                   </p>
                 </div>
                 <Controller
@@ -508,15 +518,15 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
                 />
               </div>
 
-              <div className="flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5">
                 <div>
                   <Label htmlFor="switch-public" className="text-sm font-medium text-slate-900">
-                    Разрешена публичная публикация
+                    Публиковать в каталоге
                   </Label>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-0.5 text-xs text-slate-500">
                     {isPublic
-                      ? "Запись появится в публичном каталоге (контакты руководителя скрыты)."
-                      : "Внутренний черновик: виден только преподавателям и в Google Sheets."}
+                      ? "Запись видна студентам (контакты руководителя скрыты)."
+                      : "Черновик — виден только преподавателям."}
                   </p>
                 </div>
                 <Controller

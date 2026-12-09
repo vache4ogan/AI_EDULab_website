@@ -5,7 +5,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle2, Loader2, Send } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,7 +23,6 @@ import {
   EDUCATION_LEVEL_LABELS,
   EducationLevel,
   PublicResearchItem,
-  STUDENT_TRACK_LABELS,
 } from "@/lib/types/domain";
 import {
   CreateApplicationFormValues,
@@ -145,22 +143,16 @@ export function ApplicationModal({
   };
 
   const titleText =
-    mode === "project"
-      ? "Отклик на исследование"
-      : mode === "ongoing_research"
-        ? "Подключить текущее исследование"
-        : "Общая заявка на участие в научной работе";
+    mode === "project" ? "Отклик на проект" : "Заявка на участие в научной работе";
 
   const descriptionText =
     mode === "project"
-      ? "Заявка будет автоматически привязана к выбранному проекту, лаборатории и ответственному преподавателю."
-      : mode === "ongoing_research"
-        ? "Если вы уже ведёте исследование, статью или ВКР и ищете научную группу, соавторов или ресурсы лаборатории."
-        : "Оставьте общую заявку — координаторы лабораторий подберут подходящие исследования и задачи под ваш профиль.";
+      ? "Заявка поступит руководителю выбранного проекта."
+      : "Координаторы лабораторий подберут подходящее исследование под ваш профиль.";
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{titleText}</DialogTitle>
           <DialogDescription>{descriptionText}</DialogDescription>
@@ -172,29 +164,26 @@ export function ApplicationModal({
             aria-live="polite"
             className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-6 text-center"
           >
-            <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-700" aria-hidden="true" />
-            <h3 className="mt-3 text-lg font-semibold text-slate-900">Заявка зарегистрирована</h3>
+            <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-700" aria-hidden="true" />
+            <h3 className="mt-3 text-lg font-semibold text-slate-900">Заявка отправлена</h3>
             <p className="mt-1.5 text-sm text-slate-600">
-              Уникальный номер вашей заявки:{" "}
+              Номер заявки:{" "}
               <span className="rounded bg-white px-2 py-0.5 font-mono font-semibold text-emerald-800 border border-emerald-200">
                 {receipt.id}
               </span>
             </p>
             {receipt.researchTitle && (
-              <p className="mt-2 text-xs text-slate-600">Проект: {receipt.researchTitle}</p>
+              <p className="mt-2 text-xs text-slate-600">{receipt.researchTitle}</p>
             )}
-            {receipt.labName && (
-              <p className="mt-1 text-xs text-slate-500">Лаборатория: {receipt.labName}</p>
-            )}
-            <p className="mt-3 text-xs text-slate-500">
-              Ответственный сотрудник рассмотрит заявку и свяжется с вами по указанному email.
+            <p className="mt-2 text-xs text-slate-500">
+              С вами свяжутся по указанному email после рассмотрения заявки.
             </p>
             <div className="mt-5">
-              <Button onClick={() => handleOpenChange(false)}>Вернуться в каталог</Button>
+              <Button onClick={() => handleOpenChange(false)}>Готово</Button>
             </div>
           </div>
         ) : (
-          <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="mt-2 space-y-5">
+          <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="mt-1 space-y-4">
             {/* Honeypot anti-spam field */}
             <div className="sr-only-honeypot" aria-hidden="true">
               <label htmlFor="app-website">Website</label>
@@ -208,21 +197,17 @@ export function ApplicationModal({
             </div>
 
             {mode === "project" && project && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="emerald">{project.labName}</Badge>
-                  <span className="font-mono text-xs text-slate-500">{project.id}</span>
-                </div>
-                <p className="mt-1.5 text-sm font-medium text-slate-900">{project.title}</p>
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+                <p className="text-sm font-medium text-slate-900">{project.title}</p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Руководитель: {project.supervisorName} ({project.supervisorRole})
+                  {project.labName} · {project.supervisorName}
                 </p>
               </div>
             )}
 
             {mode !== "project" && (
               <div className="space-y-1.5">
-                <Label htmlFor="preferredLabId">Интересующая лаборатория (опционально)</Label>
+                <Label htmlFor="preferredLabId">Лаборатория</Label>
                 <Select id="preferredLabId" {...form.register("preferredLabId")}>
                   <option value="">Любая подходящая лаборатория</option>
                   {LABORATORIES.map((lab) => (
@@ -234,7 +219,7 @@ export function ApplicationModal({
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3.5 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="studentFullName">
                   ФИО <span className="text-red-600">*</span>
@@ -282,7 +267,7 @@ export function ApplicationModal({
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3.5 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="universityType">
                   Университет <span className="text-red-600">*</span>
@@ -310,11 +295,11 @@ export function ApplicationModal({
             {universityType === "external" && (
               <div className="space-y-1.5">
                 <Label htmlFor="universityName">
-                  Название вашего университета <span className="text-red-600">*</span>
+                  Название университета <span className="text-red-600">*</span>
                 </Label>
                 <Input
                   id="universityName"
-                  placeholder="Например: МФТИ, ИТМО, КФУ, ВШЭ..."
+                  placeholder="МФТИ, ИТМО, КФУ, ВШЭ..."
                   aria-invalid={Boolean(form.formState.errors.universityName)}
                   aria-describedby={
                     form.formState.errors.universityName ? "universityName-err" : undefined
@@ -330,25 +315,78 @@ export function ApplicationModal({
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="studentTrack">Ваш текущий исследовательский статус</Label>
-              <Select id="studentTrack" {...form.register("studentTrack")}>
-                <option value="newcomer">{STUDENT_TRACK_LABELS.newcomer}</option>
-                <option value="already_researching">
-                  {STUDENT_TRACK_LABELS.already_researching}
-                </option>
-              </Select>
+              <Label htmlFor="skills">
+                Навыки и стек <span className="text-red-600">*</span>
+              </Label>
+              <Input
+                id="skills"
+                placeholder="Python, PyTorch, NLP, анализ данных, React..."
+                aria-invalid={Boolean(form.formState.errors.skills)}
+                aria-describedby={form.formState.errors.skills ? "skills-err" : undefined}
+                {...form.register("skills")}
+              />
+              {form.formState.errors.skills && (
+                <p id="skills-err" className="text-xs text-red-600">
+                  {form.formState.errors.skills.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="motivation">
+                Мотивация <span className="text-red-600">*</span>
+              </Label>
+              <Textarea
+                id="motivation"
+                rows={3}
+                placeholder="Почему интересно это направление и какой результат планируете (публикация, ВКР, практика)."
+                aria-invalid={Boolean(form.formState.errors.motivation)}
+                aria-describedby={form.formState.errors.motivation ? "motivation-err" : undefined}
+                {...form.register("motivation")}
+              />
+              {form.formState.errors.motivation && (
+                <p id="motivation-err" className="text-xs text-red-600">
+                  {form.formState.errors.motivation.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="links">Ссылки (GitHub, CV, Telegram)</Label>
+              <Input
+                id="links"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="https://github.com/username, @telegram"
+                {...form.register("links")}
+              />
+            </div>
+
+            <div className="pt-0.5">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={studentTrack === "already_researching"}
+                  onChange={(e) =>
+                    form.setValue(
+                      "studentTrack",
+                      e.target.checked ? "already_researching" : "newcomer",
+                    )
+                  }
+                  className="h-4 w-4 rounded border-slate-300 accent-emerald-700"
+                />
+                Я уже веду собственное исследование
+              </label>
             </div>
 
             {(studentTrack === "already_researching" || mode === "ongoing_research") && (
               <div className="space-y-1.5">
-                <Label htmlFor="currentResearchInfo">
-                  Опишите ваше текущее исследование{" "}
-                  {mode === "ongoing_research" && <span className="text-red-600">*</span>}
-                </Label>
+                <Label htmlFor="currentResearchInfo">Текущее исследование</Label>
                 <Textarea
                   id="currentResearchInfo"
-                  rows={3}
-                  placeholder="Тема, текущий этап, научный руководитель (если есть), какая поддержка или коллаборация интересует..."
+                  rows={2}
+                  placeholder="Тема, текущий этап, какая поддержка или коллаборация интересует..."
                   aria-invalid={Boolean(form.formState.errors.currentResearchInfo)}
                   aria-describedby={
                     form.formState.errors.currentResearchInfo
@@ -365,55 +403,6 @@ export function ApplicationModal({
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="skills">
-                Навыки и технический стек <span className="text-red-600">*</span>
-              </Label>
-              <Input
-                id="skills"
-                placeholder="Python, PyTorch, NLP, анализ данных, LaTeX, React..."
-                aria-invalid={Boolean(form.formState.errors.skills)}
-                aria-describedby={form.formState.errors.skills ? "skills-err" : undefined}
-                {...form.register("skills")}
-              />
-              {form.formState.errors.skills && (
-                <p id="skills-err" className="text-xs text-red-600">
-                  {form.formState.errors.skills.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="motivation">
-                Мотивация и желаемый формат участия <span className="text-red-600">*</span>
-              </Label>
-              <Textarea
-                id="motivation"
-                rows={4}
-                placeholder="Расскажите, почему вам интересно это направление, сколько часов в неделю готовы уделять и какой результат планируете (публикация, ВКР, практика)."
-                aria-invalid={Boolean(form.formState.errors.motivation)}
-                aria-describedby={form.formState.errors.motivation ? "motivation-err" : undefined}
-                {...form.register("motivation")}
-              />
-              {form.formState.errors.motivation && (
-                <p id="motivation-err" className="text-xs text-red-600">
-                  {form.formState.errors.motivation.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="links">Дополнительные ссылки (GitHub, CV, Google Scholar, Telegram)</Label>
-              <Input
-                id="links"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="https://github.com/username, @telegram"
-                {...form.register("links")}
-              />
-            </div>
-
             {serverError && (
               <div
                 role="alert"
@@ -423,8 +412,8 @@ export function ApplicationModal({
               </div>
             )}
 
-            <div className="flex flex-col-reverse gap-2.5 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
-              <Button variant="outline" onClick={() => handleOpenChange(false)}>
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 Отмена
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>

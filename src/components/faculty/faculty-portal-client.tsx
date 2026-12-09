@@ -2,25 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Database,
-  Eye,
-  EyeOff,
-  FileSpreadsheet,
-  Inbox,
-  LogOut,
-  PlusCircle,
-  TableProperties,
-} from "lucide-react";
+import { Database, Inbox, LogOut, PlusCircle, TableProperties } from "lucide-react";
 import { toast } from "sonner";
 import { ResearchSubmissionForm } from "@/components/faculty/research-submission-form";
-import {
-  ResearchCategoryBadge,
-  ResearchStatusBadge,
-} from "@/components/research/category-badge";
+import { ResearchCategoryBadge } from "@/components/research/category-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StorageStatus } from "@/lib/storage/repository";
 import {
@@ -79,7 +66,7 @@ export function FacultyPortalClient({
             Кабинет преподавателей
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Добавление исследований и задач, управление публичностью и просмотр заявок студентов.
+            Добавление исследований и задач, управление публичностью и просмотр заявок.
           </p>
         </div>
 
@@ -100,21 +87,17 @@ export function FacultyPortalClient({
         <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="create">
             <PlusCircle className="h-4 w-4" aria-hidden="true" />
-            Добавить запись
+            Новая запись
           </TabsTrigger>
           <TabsTrigger value="records">
             <TableProperties className="h-4 w-4" aria-hidden="true" />
-            Записи лабораторий
-            <span className="ml-1 rounded-md bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-              {researchItems.length}
-            </span>
+            Записи
+            <span className="ml-1 font-mono text-xs text-slate-500">{researchItems.length}</span>
           </TabsTrigger>
           <TabsTrigger value="applications">
             <Inbox className="h-4 w-4" aria-hidden="true" />
-            Заявки студентов
-            <span className="ml-1 rounded-md bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-              {applications.length}
-            </span>
+            Заявки
+            <span className="ml-1 font-mono text-xs text-slate-500">{applications.length}</span>
           </TabsTrigger>
         </TabsList>
 
@@ -123,162 +106,95 @@ export function FacultyPortalClient({
         </TabsContent>
 
         <TabsContent value="records">
-          <Card className="border-slate-200">
-            <CardHeader>
-              <CardTitle className="text-lg">Реестр научных записей</CardTitle>
-              <CardDescription>
-                Включает как публичные карточки каталога, так и внутренние черновики (скрытые от
-                студентов).
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {researchItems.length === 0 ? (
-                <p className="py-8 text-center text-sm text-slate-500">Записей пока нет.</p>
-              ) : (
-                researchItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200/90 bg-slate-50/40 p-4 sm:flex-row sm:items-start"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-medium text-slate-500">
-                          {item.id}
-                        </span>
-                        <ResearchCategoryBadge category={item.category} />
-                        <ResearchStatusBadge status={item.status} />
-                        {item.isPublic ? (
-                          <Badge variant="emerald">
-                            <Eye className="h-3 w-3" aria-hidden="true" />
-                            Публично
-                          </Badge>
-                        ) : (
-                          <Badge variant="muted">
-                            <EyeOff className="h-3 w-3" aria-hidden="true" />
-                            Только внутренне
-                          </Badge>
-                        )}
-                      </div>
-
-                      <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-                      <p className="text-xs text-slate-600">
-                        {item.labName} · Руководитель: {item.supervisorName} (
-                        <span className="font-mono text-slate-500">{item.supervisorContact}</span>)
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 flex-row items-center gap-3 text-xs text-slate-500 sm:flex-col sm:items-end">
-                      <span>
-                        {item.isOpenForStudents ? "Набор открыт" : "Без набора студентов"}
-                      </span>
-                      <span>{formatRuDate(item.createdAt)}</span>
-                    </div>
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+            {researchItems.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-500">Записей пока нет.</p>
+            ) : (
+              researchItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-col justify-between gap-3 p-4 transition-colors hover:bg-slate-50/60 sm:flex-row sm:items-center sm:px-5"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <h2 className="text-sm font-medium text-slate-900">{item.title}</h2>
+                    <p className="text-xs text-slate-500">
+                      {item.labName} · {item.supervisorName} ({item.supervisorContact}) ·{" "}
+                      <span className="font-mono">{item.id}</span> · {formatRuDate(item.createdAt)}
+                    </p>
                   </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-3">
+                    <ResearchCategoryBadge category={item.category} />
+                    <span className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          item.isPublic ? "bg-emerald-500" : "bg-slate-300"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {item.isPublic ? "Публично" : "Черновик"}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </TabsContent>
 
         <TabsContent value="applications">
-          <Card className="border-slate-200">
-            <CardHeader>
-              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                <div>
-                  <CardTitle className="text-lg">Входящие заявки студентов</CardTitle>
-                  <CardDescription>
-                    Каждая заявка получает уникальный ID, дату и статус. Основная обработка на этапе
-                    MVP выполняется ответственными сотрудниками в Google Sheets.
-                  </CardDescription>
-                </div>
-                {storageStatus.mode === "google_sheets" && (
-                  <Badge variant="outline" className="w-fit">
-                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                    Синхронизация с Google Sheets
-                  </Badge>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {applications.length === 0 ? (
-                <p className="py-8 text-center text-sm text-slate-500">Заявок пока нет.</p>
-              ) : (
-                applications.map((app) => (
-                  <div
-                    key={app.id}
-                    className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-semibold text-emerald-800">
-                          {app.id}
-                        </span>
-                        <Badge variant={app.status === "new" ? "emerald" : "blue"}>
-                          {APPLICATION_STATUS_LABELS[app.status]}
-                        </Badge>
-                        <Badge variant="outline">
-                          {app.applicationType === "project"
-                            ? "На конкретный проект"
-                            : app.applicationType === "ongoing_research"
-                              ? "Уже ведёт исследование"
-                              : "Общая заявка"}
-                        </Badge>
-                      </div>
-                      <span className="text-xs text-slate-400">
-                        {formatRuDateTime(app.createdAt)}
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+            {applications.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-500">Заявок пока нет.</p>
+            ) : (
+              applications.map((app) => (
+                <div
+                  key={app.id}
+                  className="space-y-2 p-4 transition-colors hover:bg-slate-50/60 sm:px-5"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-slate-900">
+                        {app.studentFullName}
                       </span>
+                      <span className="text-xs text-slate-500">
+                        {app.universityName} · {EDUCATION_LEVEL_LABELS[app.educationLevel]}
+                      </span>
+                      <Badge variant={app.status === "new" ? "emerald" : "blue"}>
+                        {APPLICATION_STATUS_LABELS[app.status]}
+                      </Badge>
                     </div>
-
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {app.studentFullName}{" "}
-                        <span className="font-normal text-slate-500">
-                          · {app.universityName} ({EDUCATION_LEVEL_LABELS[app.educationLevel]})
-                        </span>
-                      </p>
-                      <p className="text-xs text-slate-600">
-                        Email: <span className="font-mono">{app.studentEmail}</span>
-                        {app.links && (
-                          <>
-                            {" "}
-                            · Ссылки: <span className="text-slate-700">{app.links}</span>
-                          </>
-                        )}
-                      </p>
-                    </div>
-
-                    <div className="rounded-lg bg-slate-50 p-3 text-xs space-y-1">
-                      <p className="text-slate-700">
-                        <span className="font-medium text-slate-900">Привязка:</span>{" "}
-                        {app.researchTitle
-                          ? `${app.researchTitle} (${app.researchId})`
-                          : "Без привязки к конкретной карточке"}
-                      </p>
-                      <p className="text-slate-600">
-                        Лаборатория: {app.labName ?? "Не указана"}
-                        {app.supervisorName ? ` · Руководитель: ${app.supervisorName}` : ""}
-                      </p>
-                    </div>
-
-                    {app.currentResearchInfo && (
-                      <p className="text-xs text-slate-700">
-                        <span className="font-medium text-slate-900">Текущее исследование:</span>{" "}
-                        {app.currentResearchInfo}
-                      </p>
-                    )}
-
-                    <p className="text-xs text-slate-700">
-                      <span className="font-medium text-slate-900">Навыки:</span> {app.skills}
-                    </p>
-                    <p className="text-xs leading-relaxed text-slate-600">
-                      <span className="font-medium text-slate-900">Мотивация:</span>{" "}
-                      {app.motivation}
-                    </p>
+                    <span className="font-mono text-xs text-slate-400">
+                      {app.id} · {formatRuDateTime(app.createdAt)}
+                    </span>
                   </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
+
+                  <p className="text-xs text-slate-600">
+                    {app.researchTitle ? (
+                      <>
+                        <span className="font-medium text-slate-800">{app.researchTitle}</span> ·{" "}
+                      </>
+                    ) : (
+                      <>Общая заявка · </>
+                    )}
+                    {app.labName ?? "Любая лаборатория"} ·{" "}
+                    <span className="font-mono">{app.studentEmail}</span>
+                    {app.links ? ` · ${app.links}` : ""}
+                  </p>
+
+                  <p className="text-xs text-slate-600">
+                    <span className="text-slate-400">Навыки:</span> {app.skills}
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-600">{app.motivation}</p>
+                  {app.currentResearchInfo && (
+                    <p className="text-xs text-slate-600">
+                      <span className="text-slate-400">Текущее исследование:</span>{" "}
+                      {app.currentResearchInfo}
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
         </TabsContent>
       </Tabs>
     </div>

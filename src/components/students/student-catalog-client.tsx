@@ -6,7 +6,6 @@ import { ArrowRight, Globe, RotateCcw, Search, Send } from "lucide-react";
 import { ResearchCategoryBadge } from "@/components/research/category-badge";
 import { ApplicationModal } from "@/components/students/application-modal";
 import { ProjectDetailModal } from "@/components/students/project-detail-modal";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -170,84 +169,86 @@ export function StudentCatalogClient({
       </div>
 
       {/* Search & Filters */}
-      <search className="mt-6 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="grid gap-3 md:grid-cols-12">
-          <div className="relative md:col-span-4">
-            <label htmlFor="catalog-search" className="sr-only">
-              Поиск по ключевым словам
-            </label>
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-            />
-            <Input
-              id="catalog-search"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Поиск по названию, навыкам, темам..."
-              className="pl-9"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-          </div>
+      <search className="mt-6">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4">
+          <div className="grid gap-3 md:grid-cols-12">
+            <div className="relative md:col-span-4">
+              <label htmlFor="catalog-search" className="sr-only">
+                Поиск по ключевым словам
+              </label>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              />
+              <Input
+                id="catalog-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Поиск по названию, навыкам, темам..."
+                className="pl-9"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </div>
 
-          <div className="md:col-span-3">
-            <label htmlFor="filter-lab" className="sr-only">
-              Лаборатория
-            </label>
-            <Select
-              id="filter-lab"
-              value={selectedLab}
-              onChange={(e) => handleLabChange(e.target.value)}
-            >
-              <option value="all">Все лаборатории</option>
-              {LABORATORIES.map((lab) => (
-                <option key={lab.id} value={lab.id}>
-                  {lab.shortName}
-                </option>
-              ))}
-            </Select>
-          </div>
+            <div className="md:col-span-3">
+              <label htmlFor="filter-lab" className="sr-only">
+                Лаборатория
+              </label>
+              <Select
+                id="filter-lab"
+                value={selectedLab}
+                onChange={(e) => handleLabChange(e.target.value)}
+              >
+                <option value="all">Все лаборатории</option>
+                {LABORATORIES.map((lab) => (
+                  <option key={lab.id} value={lab.id}>
+                    {lab.shortName}
+                  </option>
+                ))}
+              </Select>
+            </div>
 
-          <div className="md:col-span-2">
-            <label htmlFor="filter-category" className="sr-only">
-              Тип
-            </label>
-            <Select
-              id="filter-category"
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value as ResearchCategory | "all")}
-            >
-              <option value="all">Все типы</option>
-              {(Object.keys(RESEARCH_CATEGORY_LABELS) as ResearchCategory[]).map((cat) => (
-                <option key={cat} value={cat}>
-                  {RESEARCH_CATEGORY_LABELS[cat]}
-                </option>
-              ))}
-            </Select>
-          </div>
+            <div className="md:col-span-2">
+              <label htmlFor="filter-category" className="sr-only">
+                Тип
+              </label>
+              <Select
+                id="filter-category"
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value as ResearchCategory | "all")}
+              >
+                <option value="all">Все типы</option>
+                {(Object.keys(RESEARCH_CATEGORY_LABELS) as ResearchCategory[]).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {RESEARCH_CATEGORY_LABELS[cat]}
+                  </option>
+                ))}
+              </Select>
+            </div>
 
-          <div className="md:col-span-3">
-            <label htmlFor="filter-direction" className="sr-only">
-              Направление
-            </label>
-            <Select
-              id="filter-direction"
-              value={selectedDirection}
-              onChange={(e) => setSelectedDirection(e.target.value)}
-            >
-              <option value="all">Все направления</option>
-              {directions.map((dir) => (
-                <option key={dir} value={dir}>
-                  {dir}
-                </option>
-              ))}
-            </Select>
+            <div className="md:col-span-3">
+              <label htmlFor="filter-direction" className="sr-only">
+                Направление
+              </label>
+              <Select
+                id="filter-direction"
+                value={selectedDirection}
+                onChange={(e) => setSelectedDirection(e.target.value)}
+              >
+                <option value="all">Все направления</option>
+                {directions.map((dir) => (
+                  <option key={dir} value={dir}>
+                    {dir}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -258,7 +259,7 @@ export function StudentCatalogClient({
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                 selectedAudience === "external"
                   ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                  : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
               <Globe className="h-3.5 w-3.5" aria-hidden="true" />
@@ -299,7 +300,7 @@ export function StudentCatalogClient({
           </div>
         </div>
       ) : (
-        <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {filteredProjects.map((project) => (
             <article
               key={project.id}
@@ -322,16 +323,19 @@ export function StudentCatalogClient({
                   {project.shortSummary}
                 </p>
 
-                <div className="mt-4 flex flex-wrap gap-1.5">
+                <div className="mt-4 flex flex-wrap items-center gap-1.5">
                   {project.requiredSkills.slice(0, 3).map((skill) => (
-                    <Badge key={skill} variant="muted" className="font-normal">
+                    <span
+                      key={skill}
+                      className="rounded-md bg-slate-100/80 px-2 py-0.5 text-[11px] text-slate-600"
+                    >
                       {skill}
-                    </Badge>
+                    </span>
                   ))}
                   {project.requiredSkills.length > 3 && (
-                    <Badge variant="muted" className="font-normal">
+                    <span className="text-[11px] text-slate-400">
                       +{project.requiredSkills.length - 3}
-                    </Badge>
+                    </span>
                   )}
                 </div>
               </div>
