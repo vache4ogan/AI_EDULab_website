@@ -4,10 +4,12 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/vache4ogan/AI_EDULab_website/backend/internal/domain"
+	"github.com/vache4ogan/AI_EDULab_website/backend/internal/security"
 	"github.com/vache4ogan/AI_EDULab_website/backend/internal/storage"
 )
 
@@ -99,6 +101,9 @@ func parseAndValidateClaim(r *http.Request) (domain.ClaimInput, string) {
 	if utf8.RuneCountInString(in.StudyProgram) > 200 {
 		return in, "Слишком длинное название программы обучения."
 	}
+	if utf8.RuneCountInString(in.StudyYear) > 10 {
+		return in, "Некорректный курс обучения."
+	}
 	if in.StudyYear != "" {
 		validYears := map[string]map[string]bool{
 			"bachelor": {"1": true, "2": true, "3": true, "4": true},
@@ -115,10 +120,23 @@ func parseAndValidateClaim(r *http.Request) (domain.ClaimInput, string) {
 	return in, ""
 }
 
+func (s *Server) allowStudentClaim(w http.ResponseWriter, r *http.Request) bool {
+	key := "claim:" + s.guard.ClientFingerprint(r)
+	allowed, retry := s.guard.AllowRate(key, security.DefaultMaxRequests, security.DefaultWindow)
+	if !allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Слишком много попыток. Попробуйте позже."})
+	}
+	return allowed
+}
+
 func (s *Server) handleClaimStudentTask(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор задачи."})
+		return
+	}
+	if !s.allowStudentClaim(w, r) {
 		return
 	}
 	claim, validationErr := parseAndValidateClaim(r)
@@ -150,6 +168,9 @@ func (s *Server) handleClaimStudentTopic(w http.ResponseWriter, r *http.Request)
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор темы."})
+		return
+	}
+	if !s.allowStudentClaim(w, r) {
 		return
 	}
 	claim, validationErr := parseAndValidateClaim(r)

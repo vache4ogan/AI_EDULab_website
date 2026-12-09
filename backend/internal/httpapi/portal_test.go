@@ -25,7 +25,14 @@ func newPortalTestHandler(t *testing.T, dataFile string) (http.Handler, []*http.
 		DemoWriteEnabled: true,
 	}
 	repo := storage.NewDemoRepository(cfg)
-	store := storage.NewPortalStore(dataFile)
+	store := storage.NewPortalStore()
+	if dataFile != "" {
+		var err error
+		store, err = storage.OpenPortalStore(dataFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	h := NewServer(repo, auth.New(cfg), security.NewGuard(false), notify.New(cfg)).
 		WithPortalStore(store).
 		Routes()
@@ -44,6 +51,17 @@ func TestFacultyWorkspaceAccessibleWithoutPassword(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/faculty/workspace", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/faculty/workspace without password: expected 200, got %d", rec.Code)
+	}
+}
+
+func TestStudentClaimRejectsTrailingJSON(t *testing.T) {
+	h, _ := newPortalTestHandler(t, "")
+	const path = "/api/students/topics/TOP-BL-001/claim"
+	body := []byte(`{"studentFullName":"Олег Иванов","studentEmail":"oleg@example.com"} {}`)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("claim with trailing JSON: got %d", rec.Code)
 	}
 }
 
@@ -247,7 +265,9 @@ func TestDeletePaperAndTask(t *testing.T) {
 		t.Fatalf("create paper expected 201, got %d", paperRec.Code)
 	}
 	var paperResp struct {
-		Item struct{ ID string `json:"id"` } `json:"item"`
+		Item struct {
+			ID string `json:"id"`
+		} `json:"item"`
 	}
 	if err := json.Unmarshal(paperRec.Body.Bytes(), &paperResp); err != nil {
 		t.Fatal(err)
@@ -273,7 +293,9 @@ func TestDeletePaperAndTask(t *testing.T) {
 		t.Fatalf("create task expected 201, got %d", taskRec.Code)
 	}
 	var taskResp struct {
-		Item struct{ ID string `json:"id"` } `json:"item"`
+		Item struct {
+			ID string `json:"id"`
+		} `json:"item"`
 	}
 	if err := json.Unmarshal(taskRec.Body.Bytes(), &taskResp); err != nil {
 		t.Fatal(err)
@@ -292,7 +314,10 @@ func TestDeletePaperAndTask(t *testing.T) {
 	}
 
 	// Reload store from disk and verify neither exists
-	reloaded := storage.NewPortalStore(dataFile)
+	reloaded, err := storage.OpenPortalStore(dataFile)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ws := reloaded.GetFacultyWorkspace()
 	for _, p := range ws.Papers {
 		if p.ID == paperResp.Item.ID {

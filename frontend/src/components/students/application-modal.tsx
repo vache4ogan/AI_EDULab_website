@@ -97,6 +97,7 @@ export function ApplicationModal({
   }, [open, mode, project, form]);
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (form.formState.isSubmitting) return;
     if (!nextOpen) {
       setReceipt(null);
       setServerError(null);

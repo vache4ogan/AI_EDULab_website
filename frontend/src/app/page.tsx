@@ -71,7 +71,7 @@ async function HomeContent() {
               <CardContent>
                 <Button asChild className="w-full sm:w-auto">
                   <Link href="/students">
-                    Открыть каталог
+                    Открыть задачи и темы
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </Button>
@@ -87,7 +87,7 @@ async function HomeContent() {
                   Преподавателям
                 </h2>
                 <CardDescription>
-                  Публикация исследований, статей, тем ВКР и задач для привлечения студентов.
+                  Планируемые статьи, темы ВКР, научные направления и задачи для студентов.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -123,7 +123,7 @@ async function HomeContent() {
             Актуальные исследования
           </h2>
           <Link
-            href="/students"
+            href="/students/catalog"
             className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700 hover:text-emerald-800"
           >
             Все проекты
@@ -135,7 +135,7 @@ async function HomeContent() {
           {featuredProjects.map((project) => (
             <Link
               key={project.id}
-              href={`/students?project=${encodeURIComponent(project.id)}`}
+              href={`/students/catalog?project=${encodeURIComponent(project.id)}`}
               className="group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 transition-all hover:border-emerald-300 hover:shadow-xs"
             >
               <div>
@@ -176,7 +176,7 @@ async function HomeContent() {
               return (
                 <Link
                   key={lab.id}
-                  href={`/students?lab=${encodeURIComponent(lab.id)}`}
+                  href={`/students/catalog?lab=${encodeURIComponent(lab.id)}`}
                   className="group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 transition-all hover:border-emerald-300 hover:shadow-xs"
                 >
                   <div>

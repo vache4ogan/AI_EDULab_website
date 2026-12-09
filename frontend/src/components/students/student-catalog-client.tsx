@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowRight, Globe, RotateCcw, Search, Send } from "lucide-react";
 import { ResearchCategoryBadge } from "@/components/research/category-badge";
 import { ApplicationModal } from "@/components/students/application-modal";
@@ -23,31 +24,22 @@ const VALID_LAB_IDS = new Set(LABORATORIES.map((lab) => lab.id));
 interface StudentCatalogClientProps {
   initialProjects: PublicResearchItem[];
   writeEnabled: boolean;
-  initialLabId?: string;
-  initialProjectId?: string;
 }
 
 export function StudentCatalogClient({
   initialProjects,
   writeEnabled,
-  initialLabId,
-  initialProjectId,
 }: StudentCatalogClientProps) {
-  const router = useRouter();
+  const params = useSearchParams();
+  const lab = params.get("lab");
+  const selectedLab = lab && VALID_LAB_IDS.has(lab) ? lab : "all";
+  const projectId = params.get("project");
+  const detailProject = initialProjects.find((project) => project.id === projectId) ?? null;
+
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedLab, setSelectedLab] = useState(() =>
-    initialLabId && VALID_LAB_IDS.has(initialLabId) ? initialLabId : "all",
-  );
   const [selectedCategory, setSelectedCategory] = useState<ResearchCategory | "all">("all");
   const [selectedDirection, setSelectedDirection] = useState("all");
   const [selectedAudience, setSelectedAudience] = useState<TargetAudience | "all">("all");
-
-  const [detailProject, setDetailProject] = useState<PublicResearchItem | null>(() =>
-    initialProjectId ? (initialProjects.find((p) => p.id === initialProjectId) ?? null) : null,
-  );
-  const [detailOpen, setDetailOpen] = useState<boolean>(() =>
-    Boolean(initialProjectId && initialProjects.some((p) => p.id === initialProjectId)),
-  );
 
   const [appModalOpen, setAppModalOpen] = useState(false);
   const [appMode, setAppMode] = useState<ApplicationType>("project");
@@ -109,30 +101,11 @@ export function StudentCatalogClient({
     if (nextLab && nextLab !== "all") params.set("lab", nextLab);
     if (nextProjectId) params.set("project", nextProjectId);
     const qs = params.toString();
-    router.replace(qs ? `/students?${qs}` : "/students", { scroll: false });
-  };
-
-  const handleLabChange = (lab: string) => {
-    setSelectedLab(lab);
-    syncUrl(lab, detailOpen ? (detailProject?.id ?? null) : null);
-  };
-
-  const handleOpenDetail = (project: PublicResearchItem) => {
-    setDetailProject(project);
-    setDetailOpen(true);
-    syncUrl(selectedLab, project.id);
-  };
-
-  const handleDetailOpenChange = (open: boolean) => {
-    setDetailOpen(open);
-    if (!open) {
-      syncUrl(selectedLab, null);
-    }
+    window.history.replaceState(null, "", qs ? `/students/catalog?${qs}` : "/students/catalog");
   };
 
   const resetFilters = () => {
     setSearchQuery("");
-    setSelectedLab("all");
     setSelectedCategory("all");
     setSelectedDirection("all");
     setSelectedAudience("all");
@@ -158,8 +131,11 @@ export function StudentCatalogClient({
       {/* Page Intro */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="max-w-2xl">
+          <Link href="/students" className="mb-3 inline-block text-sm text-emerald-700 hover:underline">
+            К задачам и темам
+          </Link>
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900">
-            Каталог исследований и задач
+            Каталог исследований
           </h1>
           <p className="mt-1.5 text-sm text-slate-600">
             Выберите интересный проект или оставьте общую заявку на участие в научной работе.
@@ -214,7 +190,7 @@ export function StudentCatalogClient({
               <Select
                 id="filter-lab"
                 value={selectedLab}
-                onChange={(e) => handleLabChange(e.target.value)}
+                onChange={(e) => syncUrl(e.target.value, projectId)}
               >
                 <option value="all">Все лаборатории</option>
                 {LABORATORIES.map((lab) => (
@@ -359,7 +335,7 @@ export function StudentCatalogClient({
                 <span className="truncate text-xs text-slate-500">{project.supervisorName}</span>
                 <button
                   type="button"
-                  onClick={() => handleOpenDetail(project)}
+                  onClick={() => syncUrl(selectedLab, project.id)}
                   aria-label={`Подробнее о проекте «${project.title}»`}
                   className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 group-hover:text-emerald-800 cursor-pointer after:absolute after:inset-0 focus-visible:outline-none"
                 >
@@ -378,9 +354,9 @@ export function StudentCatalogClient({
       {/* Modals */}
       <ProjectDetailModal
         project={detailProject}
-        open={detailOpen}
+        open={Boolean(detailProject)}
         writeEnabled={writeEnabled}
-        onOpenChange={handleDetailOpenChange}
+        onOpenChange={(open) => !open && syncUrl(selectedLab, null)}
         onApply={openProjectApplication}
       />
 

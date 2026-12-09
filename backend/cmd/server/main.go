@@ -35,7 +35,11 @@ func main() {
 	authSvc := auth.New(cfg)
 	guard := security.NewGuard(cfg.TrustProxy)
 	notifier := notify.New(cfg)
-	portalStore := storage.NewPortalStore(cfg.PortalDataFile)
+	portalStore, err := storage.OpenPortalStore(cfg.PortalDataFile)
+	if err != nil {
+		slog.Error("Failed to open portal storage", "error", err)
+		os.Exit(1)
+	}
 
 	api := httpapi.NewServer(repo, authSvc, guard, notifier).WithPortalStore(portalStore)
 

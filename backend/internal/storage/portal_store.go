@@ -3,6 +3,7 @@ package storage
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -32,37 +33,32 @@ type PortalStore struct {
 	data     portalSnapshot
 }
 
-func NewPortalStore(filePath string) *PortalStore {
-	s := &PortalStore{
-		filePath: filePath,
-		data:     seedPortalSnapshot(),
-	}
-	if filePath != "" {
-		if raw, err := os.ReadFile(filePath); err == nil && len(raw) > 0 {
-			var loaded portalSnapshot
-			if err := json.Unmarshal(raw, &loaded); err == nil {
-				if loaded.Papers == nil {
-					loaded.Papers = []domain.PlannedPaper{}
-				}
-				if loaded.Graduates == nil {
-					loaded.Graduates = []domain.GraduateStudent{}
-				}
-				if loaded.Directions == nil {
-					loaded.Directions = []domain.FacultyDirection{}
-				}
-				if loaded.Tasks == nil {
-					loaded.Tasks = []domain.StudentTask{}
-				}
-				if loaded.Topics == nil {
-					loaded.Topics = []domain.StudentTopic{}
-				}
-				s.data = loaded
-				return s
-			}
+func NewPortalStore() *PortalStore {
+	return &PortalStore{data: seedPortalSnapshot()}
+}
+
+func OpenPortalStore(filePath string) (*PortalStore, error) {
+	s := NewPortalStore()
+	s.filePath = filePath
+	raw, err := os.ReadFile(filePath)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if err := s.persistLocked(); err != nil {
+			return nil, fmt.Errorf("initialize portal state: %w", err)
 		}
-		_ = s.persistLocked()
+	case err != nil:
+		return nil, fmt.Errorf("read portal state: %w", err)
+	default:
+		var loaded *portalSnapshot
+		if err := json.Unmarshal(raw, &loaded); err != nil {
+			return nil, fmt.Errorf("decode portal state: %w", err)
+		}
+		if loaded == nil {
+			return nil, errors.New("portal state must contain a JSON object")
+		}
+		s.data = *loaded
 	}
-	return s
+	return s, nil
 }
 
 func (s *PortalStore) persistLocked() error {
@@ -73,15 +69,19 @@ func (s *PortalStore) persistLocked() error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(s.data, "", "  ")
+	tmp, err := os.CreateTemp(dir, ".portal-state-*")
 	if err != nil {
 		return err
 	}
-	tmp := s.filePath + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	defer os.Remove(tmp.Name())
+	writeErr := json.NewEncoder(tmp).Encode(s.data)
+	if writeErr == nil {
+		writeErr = tmp.Sync()
+	}
+	if err := errors.Join(writeErr, tmp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.filePath)
+	return os.Rename(tmp.Name(), s.filePath)
 }
 
 func cloneClaim(c *domain.StudentClaim) *domain.StudentClaim {
@@ -122,6 +122,7 @@ func (s *PortalStore) ClaimTask(id string, claim domain.ClaimInput) (domain.Publ
 		if s.data.Tasks[i].Status == "taken" {
 			return domain.PublicStudentTask{}, ErrAlreadyTaken
 		}
+		prev := s.data.Tasks[i]
 		now := time.Now().UTC().Format(time.RFC3339Nano)
 		s.data.Tasks[i].Status = "taken"
 		s.data.Tasks[i].TakenAt = now
@@ -139,10 +140,7 @@ func (s *PortalStore) ClaimTask(id string, claim domain.ClaimInput) (domain.Publ
 			ClaimedAt:       now,
 		}
 		if err := s.persistLocked(); err != nil {
-			// Roll back in-memory state if persistence fails
-			s.data.Tasks[i].Status = "free"
-			s.data.Tasks[i].TakenAt = ""
-			s.data.Tasks[i].ClaimedBy = nil
+			s.data.Tasks[i] = prev
 			return domain.PublicStudentTask{}, err
 		}
 		return s.data.Tasks[i].ToPublic(), nil
@@ -178,6 +176,7 @@ func (s *PortalStore) ClaimTopic(id string, claim domain.ClaimInput) (domain.Pub
 		if s.data.Topics[i].Status == "taken" {
 			return domain.PublicStudentTopic{}, ErrAlreadyTaken
 		}
+		prev := s.data.Topics[i]
 		now := time.Now().UTC().Format(time.RFC3339Nano)
 		s.data.Topics[i].Status = "taken"
 		s.data.Topics[i].TakenAt = now
@@ -195,9 +194,7 @@ func (s *PortalStore) ClaimTopic(id string, claim domain.ClaimInput) (domain.Pub
 			ClaimedAt:       now,
 		}
 		if err := s.persistLocked(); err != nil {
-			s.data.Topics[i].Status = "free"
-			s.data.Topics[i].TakenAt = ""
-			s.data.Topics[i].ClaimedBy = nil
+			s.data.Topics[i] = prev
 			return domain.PublicStudentTopic{}, err
 		}
 		return s.data.Topics[i].ToPublic(), nil

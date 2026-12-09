@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -45,7 +46,7 @@ type Server struct {
 func NewServer(repo storage.Repository, authSvc *auth.Service, guard *security.Guard, notifier *notify.Notifier) *Server {
 	return &Server{
 		repo:     repo,
-		portal:   storage.NewPortalStore(""),
+		portal:   storage.NewPortalStore(),
 		auth:     authSvc,
 		guard:    guard,
 		notifier: notifier,
@@ -101,6 +102,9 @@ func decodeJSON(r *http.Request, dst any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
 	if err := dec.Decode(dst); err != nil {
 		return errors.New("некорректный формат JSON")
+	}
+	if err := dec.Decode(new(json.RawMessage)); err != io.EOF {
+		return errors.New("ожидался один JSON-документ")
 	}
 	return nil
 }

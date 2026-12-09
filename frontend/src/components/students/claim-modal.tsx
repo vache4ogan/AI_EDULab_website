@@ -75,14 +75,14 @@ export function ClaimModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!itemId) return;
+    if (!itemId || submitting) return;
 
     if (fullName.trim().length < 2) {
       setError("Укажите ваши ФИО (минимум 2 символа).");
       return;
     }
-    if (!telegram.trim()) {
-      setError("Укажите ваш контакт в Telegram (например, @username).");
+    if (!telegram.trim() && !email.trim()) {
+      setError("Укажите контакт в Telegram или email.");
       return;
     }
 
@@ -142,6 +142,7 @@ export function ClaimModal({
     <Dialog
       open={open && Boolean(itemId)}
       onOpenChange={(next) => {
+        if (submitting) return;
         if (!next) setError(null);
         onOpenChange(next);
       }}
@@ -172,20 +173,20 @@ export function ClaimModal({
             />
           </div>
 
+          <p className="text-xs text-slate-600">Укажите хотя бы один контакт.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="claim-tg">Контакт (ТГ) *</Label>
+              <Label htmlFor="claim-tg">Контакт в Telegram</Label>
               <Input
                 id="claim-tg"
                 value={telegram}
                 onChange={(e) => setTelegram(e.target.value)}
                 placeholder="@username"
-                required
                 disabled={submitting}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="claim-email">Email (необязательно)</Label>
+              <Label htmlFor="claim-email">Email</Label>
               <Input
                 id="claim-email"
                 type="email"

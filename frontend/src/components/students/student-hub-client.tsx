@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -91,8 +92,8 @@ export function StudentHubClient({
   initialTopics,
 }: StudentHubClientProps) {
   const router = useRouter();
-  const [tasksData, setTasksData] = useState<StudentTasksResponse>(initialTasks);
-  const [topicsData, setTopicsData] = useState<StudentTopicsResponse>(initialTopics);
+  const tasksData = initialTasks;
+  const topicsData = initialTopics;
 
   const [taskSearch, setTaskSearch] = useState("");
   const [taskContour, setTaskContour] = useState("all");
@@ -108,24 +109,6 @@ export function StudentHubClient({
     id: string | null;
     title: string;
   }>({ open: false, kind: "task", id: null, title: "" });
-
-  const refreshData = async () => {
-    try {
-      const [tasksRes, topicsRes] = await Promise.all([
-        fetch("/api/students/tasks", { cache: "no-store" }),
-        fetch("/api/students/topics", { cache: "no-store" }),
-      ]);
-      if (tasksRes.ok) {
-        setTasksData((await tasksRes.json()) as StudentTasksResponse);
-      }
-      if (topicsRes.ok) {
-        setTopicsData((await topicsRes.json()) as StudentTopicsResponse);
-      }
-      router.refresh();
-    } catch {
-      // Keep current state if network briefly fails
-    }
-  };
 
   const contours = useMemo(() => {
     const s = new Set<string>();
@@ -177,6 +160,10 @@ export function StudentHubClient({
           «Исследовать». После закрепления запись переносится в список занятых.
         </p>
       </div>
+
+      <Link href="/students/catalog" className="mt-3 inline-block text-sm text-emerald-700 hover:underline">
+        Каталог исследований и заявки
+      </Link>
 
       <Tabs defaultValue="do" className="mt-6">
         <TabsList className="w-full justify-start sm:w-auto">
@@ -707,7 +694,7 @@ export function StudentHubClient({
         kind={claimState.kind}
         itemId={claimState.id}
         itemTitle={claimState.title}
-        onClaimed={refreshData}
+        onClaimed={() => router.refresh()}
       />
     </div>
   );

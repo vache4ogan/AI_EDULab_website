@@ -6,6 +6,7 @@ frontend/next-env.d.ts
 frontend/*.tsbuildinfo
 backend/bin/
 backend/data/
+/portal-state.backup.json
 coverage/
 
 # Environment files
