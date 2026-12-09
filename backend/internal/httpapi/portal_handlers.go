@@ -532,3 +532,43 @@ func (s *Server) handleUpdateTask(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": updated})
 }
+
+func (s *Server) handleDeletePaper(w http.ResponseWriter, r *http.Request) {
+	if !s.requireFacultyAuth(w, r) {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор статьи."})
+		return
+	}
+	if err := s.portal.DeletePaper(id); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Статья не найдена."})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось удалить статью."})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}
+
+func (s *Server) handleDeleteTask(w http.ResponseWriter, r *http.Request) {
+	if !s.requireFacultyAuth(w, r) {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор задачи."})
+		return
+	}
+	if err := s.portal.DeleteTask(id); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Задача не найдена."})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось удалить задачу."})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}

@@ -269,6 +269,25 @@ func (s *PortalStore) UpdatePaper(id string, upd domain.PlannedPaper) (domain.Pl
 	return domain.PlannedPaper{}, ErrNotFound
 }
 
+func (s *PortalStore) DeletePaper(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.data.Papers {
+		if s.data.Papers[i].ID != id {
+			continue
+		}
+		prev := append([]domain.PlannedPaper(nil), s.data.Papers...)
+		s.data.Papers = append(s.data.Papers[:i], s.data.Papers[i+1:]...)
+		if err := s.persistLocked(); err != nil {
+			s.data.Papers = prev
+			return err
+		}
+		return nil
+	}
+	return ErrNotFound
+}
+
 // ---- Graduate Students ----
 
 func (s *PortalStore) CreateGraduates(items []domain.GraduateStudent) ([]domain.GraduateStudent, error) {
@@ -402,6 +421,25 @@ func (s *PortalStore) UpdateTask(id string, upd domain.StudentTask) (domain.Stud
 		return upd, nil
 	}
 	return domain.StudentTask{}, ErrNotFound
+}
+
+func (s *PortalStore) DeleteTask(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.data.Tasks {
+		if s.data.Tasks[i].ID != id {
+			continue
+		}
+		prev := append([]domain.StudentTask(nil), s.data.Tasks...)
+		s.data.Tasks = append(s.data.Tasks[:i], s.data.Tasks[i+1:]...)
+		if err := s.persistLocked(); err != nil {
+			s.data.Tasks = prev
+			return err
+		}
+		return nil
+	}
+	return ErrNotFound
 }
 
 func seedPortalSnapshot() portalSnapshot {
