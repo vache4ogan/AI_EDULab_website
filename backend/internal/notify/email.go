@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -67,9 +67,12 @@ func (n *Notifier) NotifyApplicationAsync(app domain.StudentApplication, supervi
 
 		resp, err := n.client.Do(req)
 		if err != nil {
-			log.Printf("[notify] webhook failed: %v", err)
+			slog.Warn("Application webhook request failed", "application_id", app.ID)
 			return
 		}
-		_ = resp.Body.Close()
+		defer resp.Body.Close()
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+			slog.Warn("Application webhook rejected notification", "application_id", app.ID, "status", resp.StatusCode)
+		}
 	}()
 }

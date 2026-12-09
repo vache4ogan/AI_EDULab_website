@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { FacultyLoginGate } from "@/components/faculty/faculty-login-gate";
+import { connection } from "next/server";
 import { FacultyPortalClient } from "@/components/faculty/faculty-portal-client";
-import { fetchFacultyAuthStatus, fetchFacultyDashboard } from "@/lib/api/backend-client";
+import { fetchFacultyWorkspace } from "@/lib/api/backend-client";
 
 export const metadata: Metadata = {
-  title: "Преподавателям — управление исследованиями",
+  title: "Преподавателям — внутренний раздел лаборатории",
   description:
-    "Защищённый раздел для преподавателей и сотрудников лабораторий Университета Иннополис.",
+    "Внутренний раздел для преподавателей и сотрудников лаборатории Университета Иннополис.",
 };
 
 export default function FacultyPage() {
@@ -26,22 +26,20 @@ export default function FacultyPage() {
 }
 
 async function FacultyPageContent() {
-  const authStatus = await fetchFacultyAuthStatus();
-
-  if (!authStatus.authenticated) {
-    return <FacultyLoginGate demoPasswordMode={authStatus.demoPasswordMode} />;
-  }
-
-  const dashboard = await fetchFacultyDashboard();
-  if (!dashboard) {
-    return <FacultyLoginGate demoPasswordMode={authStatus.demoPasswordMode} />;
-  }
+  await connection();
+  const workspace = await fetchFacultyWorkspace();
 
   return (
     <FacultyPortalClient
-      initialResearch={dashboard.researchItems}
-      initialApplications={dashboard.applications}
-      storageStatus={dashboard.storageStatus}
+      initialWorkspace={
+        workspace ?? {
+          papers: [],
+          graduates: [],
+          directions: [],
+          tasks: [],
+          topics: [],
+        }
+      }
     />
   );
 }

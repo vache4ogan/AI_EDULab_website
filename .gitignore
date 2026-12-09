@@ -5,6 +5,7 @@ frontend/out/
 frontend/next-env.d.ts
 frontend/*.tsbuildinfo
 backend/bin/
+backend/data/
 coverage/
 
 # Environment files
