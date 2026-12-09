@@ -124,19 +124,20 @@ type StudentApplication struct {
 }
 
 type CreateApplicationInput struct {
-	ApplicationType     string  `json:"applicationType"`
-	ResearchID          *string `json:"researchId"`
-	PreferredLabID      *string `json:"preferredLabId"`
-	StudentFullName     string  `json:"studentFullName"`
-	StudentEmail        string  `json:"studentEmail"`
-	UniversityType      string  `json:"universityType"`
-	UniversityName      string  `json:"universityName"`
-	EducationLevel      string  `json:"educationLevel"`
-	StudentTrack        string  `json:"studentTrack"`
-	CurrentResearchInfo string  `json:"currentResearchInfo"`
-	Skills              string  `json:"skills"`
-	Motivation          string  `json:"motivation"`
-	Links               string  `json:"links"`
+	ApplicationType     string              `json:"applicationType"`
+	ResearchID          *string             `json:"researchId"`
+	Research            *PublicResearchItem `json:"-"`
+	PreferredLabID      *string             `json:"preferredLabId"`
+	StudentFullName     string              `json:"studentFullName"`
+	StudentEmail        string              `json:"studentEmail"`
+	UniversityType      string              `json:"universityType"`
+	UniversityName      string              `json:"universityName"`
+	EducationLevel      string              `json:"educationLevel"`
+	StudentTrack        string              `json:"studentTrack"`
+	CurrentResearchInfo string              `json:"currentResearchInfo"`
+	Skills              string              `json:"skills"`
+	Motivation          string              `json:"motivation"`
+	Links               string              `json:"links"`
 }
 
 type ResearchFilters struct {

@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,17 +21,23 @@ import (
 func main() {
 	cfg := config.Load()
 
-	demoRepo := storage.NewDemoRepository(cfg)
-	var repo storage.Repository = demoRepo
+	if err := cfg.Validate(); err != nil {
+		slog.Error("Invalid portal configuration", "error", err)
+		os.Exit(1)
+	}
+	var repo storage.Repository
 	if cfg.StorageProvider == "google_sheets" {
-		repo = storage.NewGoogleSheetsRepository(cfg, demoRepo)
+		repo = storage.NewGoogleSheetsRepository(cfg)
+	} else {
+		repo = storage.NewDemoRepository(cfg)
 	}
 
 	authSvc := auth.New(cfg)
 	guard := security.NewGuard(cfg.TrustProxy)
 	notifier := notify.New(cfg)
+	portalStore := storage.NewPortalStore(cfg.PortalDataFile)
 
-	api := httpapi.NewServer(repo, authSvc, guard, notifier)
+	api := httpapi.NewServer(repo, authSvc, guard, notifier).WithPortalStore(portalStore)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -43,9 +49,10 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Innopolis Research Portal Go backend listening on :%s (storage=%s)", cfg.Port, repo.StorageStatus().Mode)
+		slog.Info("Research portal backend listening", "port", cfg.Port, "storage", repo.StorageStatus().Mode)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("server error: %v", err)
+			slog.Error("Research portal server failed", "error", err)
+			os.Exit(1)
 		}
 	}()
 

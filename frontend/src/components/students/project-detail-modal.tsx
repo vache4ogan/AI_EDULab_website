@@ -20,6 +20,7 @@ import { formatRuDate } from "@/lib/utils";
 interface ProjectDetailModalProps {
   project: PublicResearchItem | null;
   open: boolean;
+  writeEnabled: boolean;
   onOpenChange: (open: boolean) => void;
   onApply: (project: PublicResearchItem) => void;
 }
@@ -34,6 +35,7 @@ const CUSTOM_FIELD_LABELS: Record<string, string> = {
 export function ProjectDetailModal({
   project,
   open,
+  writeEnabled,
   onOpenChange,
   onApply,
 }: ProjectDetailModalProps) {
@@ -122,7 +124,11 @@ export function ProjectDetailModal({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Закрыть
             </Button>
-            {project.isOpenForStudents ? (
+            {!writeEnabled ? (
+              <Button variant="secondary" disabled>
+                Приём заявок отключён
+              </Button>
+            ) : project.isOpenForStudents ? (
               <Button
                 onClick={() => {
                   onOpenChange(false);

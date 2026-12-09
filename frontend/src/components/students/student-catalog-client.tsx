@@ -22,12 +22,14 @@ const VALID_LAB_IDS = new Set(LABORATORIES.map((lab) => lab.id));
 
 interface StudentCatalogClientProps {
   initialProjects: PublicResearchItem[];
+  writeEnabled: boolean;
   initialLabId?: string;
   initialProjectId?: string;
 }
 
 export function StudentCatalogClient({
   initialProjects,
+  writeEnabled,
   initialLabId,
   initialProjectId,
 }: StudentCatalogClientProps) {
@@ -138,12 +140,14 @@ export function StudentCatalogClient({
   };
 
   const openProjectApplication = (project: PublicResearchItem) => {
+    if (!writeEnabled) return;
     setAppMode("project");
     setAppProject(project);
     setAppModalOpen(true);
   };
 
   const openGeneralApplication = () => {
+    if (!writeEnabled) return;
     setAppMode("general");
     setAppProject(null);
     setAppModalOpen(true);
@@ -162,10 +166,21 @@ export function StudentCatalogClient({
           </p>
         </div>
 
-        <Button onClick={openGeneralApplication} className="w-full sm:w-auto shrink-0">
-          <Send className="h-4 w-4" aria-hidden="true" />
-          Оставить заявку
-        </Button>
+        <div className="flex flex-col items-stretch gap-1.5 sm:items-end shrink-0">
+          <Button
+            onClick={openGeneralApplication}
+            disabled={!writeEnabled}
+            className="w-full sm:w-auto"
+          >
+            <Send className="h-4 w-4" aria-hidden="true" />
+            Оставить заявку
+          </Button>
+          {!writeEnabled && (
+            <p className="text-xs text-slate-500" role="status">
+              Приём заявок сейчас отключён (режим чтения)
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Search & Filters */}
@@ -364,6 +379,7 @@ export function StudentCatalogClient({
       <ProjectDetailModal
         project={detailProject}
         open={detailOpen}
+        writeEnabled={writeEnabled}
         onOpenChange={handleDetailOpenChange}
         onApply={openProjectApplication}
       />
