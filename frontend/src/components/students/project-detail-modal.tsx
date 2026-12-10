@@ -14,13 +14,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PublicResearchItem, TARGET_AUDIENCE_LABELS } from "@/lib/types/domain";
+import { PublicResearchItem, STUDENT_JOIN_LABELS, TARGET_AUDIENCE_LABELS } from "@/lib/types/domain";
 import { formatRuDate } from "@/lib/utils";
 
 interface ProjectDetailModalProps {
   project: PublicResearchItem | null;
   open: boolean;
-  writeEnabled: boolean;
   onOpenChange: (open: boolean) => void;
   onApply: (project: PublicResearchItem) => void;
 }
@@ -35,10 +34,10 @@ const CUSTOM_FIELD_LABELS: Record<string, string> = {
 export function ProjectDetailModal({
   project,
   open,
-  writeEnabled,
   onOpenChange,
   onApply,
 }: ProjectDetailModalProps) {
+  const joinLabel = project ? STUDENT_JOIN_LABELS[project.category] : undefined;
   const extraEntries = project
     ? Object.entries(project.customFields ?? {}).filter(([, value]) => Boolean(value?.trim()))
     : [];
@@ -124,25 +123,21 @@ export function ProjectDetailModal({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Закрыть
             </Button>
-            {!writeEnabled ? (
-              <Button variant="secondary" disabled>
-                Приём заявок отключён
-              </Button>
-            ) : project.isOpenForStudents ? (
+            {joinLabel && (project.isOpenForStudents ? (
               <Button
                 onClick={() => {
                   onOpenChange(false);
                   requestAnimationFrame(() => onApply(project));
                 }}
               >
-                Подать заявку
+                {joinLabel}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             ) : (
               <Button variant="secondary" disabled>
                 Набор закрыт
               </Button>
-            )}
+            ))}
           </DialogFooter>
         </DialogContent>
       )}

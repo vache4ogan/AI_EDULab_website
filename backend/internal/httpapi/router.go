@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -22,7 +23,6 @@ var (
 	allowedCategories = map[string]bool{"research": true, "paper": true, "thesis": true, "conference": true, "student_task": true}
 	allowedStatuses   = map[string]bool{"active": true, "planned": true, "recruiting": true, "completed": true}
 	allowedAudiences  = map[string]bool{"innopolis": true, "external": true, "both": true}
-	allowedAppTypes   = map[string]bool{"project": true, "general": true, "ongoing_research": true}
 	allowedUniTypes   = map[string]bool{"innopolis": true, "external": true}
 	allowedEduLevels  = map[string]bool{"bachelor": true, "master": true, "phd": true, "other": true}
 	allowedTracks     = map[string]bool{"newcomer": true, "already_researching": true}
@@ -31,19 +31,37 @@ var (
 		"degreeLevel":          "text",
 		"fundingSource":        "text",
 		"externalMaterialsUrl": "url",
+		"taskComplexity":       "text",
+		"taskReuse":            "text",
+		"taskPortfolio":        "text",
+		"taskScope":            "text",
+		"paperStatus":          "text",
+		"paperSubmitted":       "text",
+		"paperPublication":     "text",
+		"paperAuthors":         "text",
+		"paperAuthorContact":   "text",
+		"paperFee":             "text",
+		"paperFeeAmount":       "text",
+		"graduateName":         "text",
+		"graduateTelegram":     "text",
+		"relatedTasks":         "text",
+		"specialtyCode":        "text",
 	}
 )
 
 type Server struct {
 	repo     storage.Repository
 	portal   *storage.PortalStore
+	sheets   *storage.PortalSheetsRepository
 	auth     *auth.Service
 	guard    *security.Guard
 	notifier *notify.Notifier
 }
 
 func NewServer(repo storage.Repository, authSvc *auth.Service, guard *security.Guard, notifier *notify.Notifier) *Server {
+	sheets, _ := repo.(*storage.PortalSheetsRepository)
 	return &Server{
+		sheets:   sheets,
 		repo:     repo,
 		portal:   storage.NewPortalStore(""),
 		auth:     authSvc,
@@ -149,6 +167,7 @@ func (s *Server) handleListPublicResearch(w http.ResponseWriter, r *http.Request
 		OnlyOpen:  q.Get("onlyOpen") == "true",
 	})
 	if err != nil {
+		log.Printf("load catalog: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "Не удалось загрузить каталог исследований. Попробуйте позже.",
 		})
@@ -168,6 +187,9 @@ type applicationRequest struct {
 	PreferredLabID      *string `json:"preferredLabId"`
 	StudentFullName     string  `json:"studentFullName"`
 	StudentEmail        string  `json:"studentEmail"`
+	StudentTelegram     string  `json:"studentTelegram"`
+	EducationProgram    string  `json:"educationProgram"`
+	Course              string  `json:"course"`
 	UniversityType      string  `json:"universityType"`
 	UniversityName      string  `json:"universityName"`
 	EducationLevel      string  `json:"educationLevel"`
@@ -208,14 +230,24 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 
 	req.StudentFullName = strings.TrimSpace(req.StudentFullName)
 	req.StudentEmail = strings.TrimSpace(req.StudentEmail)
+	req.StudentTelegram = strings.TrimSpace(req.StudentTelegram)
+	req.EducationProgram = strings.TrimSpace(req.EducationProgram)
+	req.Course = strings.TrimSpace(req.Course)
+	if utf8.RuneCountInString(req.StudentTelegram) > 160 || utf8.RuneCountInString(req.EducationProgram) > 160 || utf8.RuneCountInString(req.Course) > 32 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Проверьте контакт в Telegram, программу и курс."})
+		return
+	}
 	req.UniversityName = strings.TrimSpace(req.UniversityName)
 	req.CurrentResearchInfo = strings.TrimSpace(req.CurrentResearchInfo)
 	req.Skills = strings.TrimSpace(req.Skills)
 	req.Motivation = strings.TrimSpace(req.Motivation)
 	req.Links = strings.TrimSpace(req.Links)
 
-	if !allowedAppTypes[req.ApplicationType] ||
-		!allowedUniTypes[req.UniversityType] ||
+	if req.ApplicationType != "project" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Выберите задачу в «Делать» или тему в «Исследовать»."})
+		return
+	}
+	if !allowedUniTypes[req.UniversityType] ||
 		!allowedEduLevels[req.EducationLevel] ||
 		!allowedTracks[req.StudentTrack] {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Проверьте корректность заполнения полей формы."})
@@ -234,11 +266,6 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		utf8.RuneCountInString(req.CurrentResearchInfo) > 2000 ||
 		utf8.RuneCountInString(req.Links) > 500 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Проверьте длину названия вуза, описания исследования и ссылок."})
-		return
-	}
-	if req.ApplicationType == "ongoing_research" && req.StudentTrack == "already_researching" &&
-		utf8.RuneCountInString(req.CurrentResearchInfo) < 10 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Опишите текущее исследование (минимум 10 символов)."})
 		return
 	}
 	if req.UniversityType == "external" && utf8.RuneCountInString(req.UniversityName) < 2 {
@@ -262,63 +289,50 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		req.PreferredLabID = &labID
 	}
 
-	var normalizedResearchID *string
-	if req.ApplicationType == "project" {
-		if req.ResearchID == nil || strings.TrimSpace(*req.ResearchID) == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор исследования."})
-			return
-		}
-		trimmed := strings.TrimSpace(*req.ResearchID)
-		if utf8.RuneCountInString(trimmed) > 64 {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Некорректный идентификатор исследования."})
-			return
-		}
-		normalizedResearchID = &trimmed
+	if req.ResearchID == nil || strings.TrimSpace(*req.ResearchID) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Выберите задачу или тему."})
+		return
+	}
+	researchID := strings.TrimSpace(*req.ResearchID)
+	if utf8.RuneCountInString(researchID) > 64 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Некорректный идентификатор исследования."})
+		return
 	}
 
-	resKey := "general"
-	if normalizedResearchID != nil {
-		resKey = *normalizedResearchID
-	}
 	motPrefix := req.Motivation
 	if len(motPrefix) > 80 {
 		motPrefix = motPrefix[:80]
 	}
-	dupKey := fmt.Sprintf("app:%s:%s:%s:%s", strings.ToLower(req.StudentEmail), req.ApplicationType, resKey, motPrefix)
-	finish, allowed := s.guard.ReserveSubmission(dupKey)
-	if !allowed {
-		writeJSON(w, http.StatusConflict, map[string]string{
-			"error": "Похожая заявка уже была отправлена менее минуты назад. Повторная отправка заблокирована.",
-		})
-		return
+	dupKey := fmt.Sprintf("app:%s:%s:%s:%s", strings.ToLower(req.StudentEmail), req.ApplicationType, researchID, motPrefix)
+	upsert := s.sheets != nil
+	saved := false
+	if !upsert {
+		finish, allowed := s.guard.ReserveSubmission(dupKey)
+		if !allowed {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"error": "Похожая заявка уже была отправлена менее минуты назад. Повторная отправка заблокирована.",
+			})
+			return
+		}
+		defer func() { finish(saved) }()
 	}
 
-	saved := false
-	defer func() { finish(saved) }()
-
-	var supervisorContact string
-	var verifiedResearch *domain.PublicResearchItem
-	if req.ApplicationType == "project" && normalizedResearchID != nil {
-		research, err := s.repo.GetResearchByID(r.Context(), *normalizedResearchID)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось проверить проект."})
-			return
-		}
-		if research == nil || !research.IsPublic {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Выбранное исследование недоступно для подачи заявки."})
-			return
-		}
-		if !research.IsOpenForStudents {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "Набор студентов на выбранное исследование сейчас закрыт."})
-			return
-		}
-		if research.TargetAudience != "both" && research.TargetAudience != req.UniversityType {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Это исследование доступно только для указанной в карточке аудитории вузов."})
-			return
-		}
-		supervisorContact = research.SupervisorContact
-		pub := research.ToPublic()
-		verifiedResearch = &pub
+	research, err := s.repo.GetResearchByID(r.Context(), researchID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось проверить проект."})
+		return
+	}
+	if research == nil || !research.IsPublic {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Выбранное исследование недоступно для подачи заявки."})
+		return
+	}
+	if !domain.AcceptsStudentApplications(research.Category) || !research.IsOpenForStudents {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Набор студентов на выбранное исследование сейчас закрыт."})
+		return
+	}
+	if research.TargetAudience != "both" && research.TargetAudience != req.UniversityType {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Это исследование доступно только для указанной в карточке аудитории вузов."})
+		return
 	}
 
 	uniName := req.UniversityName
@@ -326,10 +340,15 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		uniName = "Университет Иннополис"
 	}
 
+	publicResearch := research.ToPublic()
 	app, err := s.repo.CreateApplication(r.Context(), domain.CreateApplicationInput{
 		ApplicationType:     req.ApplicationType,
-		ResearchID:          normalizedResearchID,
-		Research:            verifiedResearch,
+		ResearchRecord:      research,
+		Research:            &publicResearch,
+		StudentTelegram:     req.StudentTelegram,
+		EducationProgram:    req.EducationProgram,
+		Course:              req.Course,
+		ResearchID:          &researchID,
 		PreferredLabID:      req.PreferredLabID,
 		StudentFullName:     req.StudentFullName,
 		StudentEmail:        req.StudentEmail,
@@ -342,20 +361,24 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		Motivation:          req.Motivation,
 		Links:               req.Links,
 	})
+	if errors.Is(err, storage.ErrResearchUnavailable) || errors.Is(err, storage.ErrAlreadyTaken) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Выбранная запись больше недоступна для отклика."})
+		return
+	}
 	if err != nil {
-		if errors.Is(err, storage.ErrResearchUnavailable) {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Выбранное исследование недоступно для подачи заявки."})
-			return
-		}
+		log.Printf("save application: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось сохранить заявку. Попробуйте снова позже."})
 		return
 	}
 
 	saved = true
-	s.notifier.NotifyApplicationAsync(app, supervisorContact)
+	if !app.WasUpdated {
+		s.notifier.NotifyApplicationAsync(app, research.SupervisorContact)
+	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"ok": true,
+		"ok":      true,
+		"updated": app.WasUpdated,
 		"application": map[string]any{
 			"id":            app.ID,
 			"status":        app.Status,
@@ -453,6 +476,7 @@ func (s *Server) handleListFacultyData(w http.ResponseWriter, r *http.Request) {
 }
 
 type createResearchRequest struct {
+	TakenInDevelopment bool              `json:"takenInDevelopment"`
 	LabID              string            `json:"labId"`
 	Category           string            `json:"category"`
 	Title              string            `json:"title"`
@@ -572,36 +596,40 @@ func (s *Server) handleCreateResearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dupKey := fmt.Sprintf("res:%s:%s:%s", req.LabID, strings.ToLower(req.SupervisorContact), strings.ToLower(req.Title))
-	finish, allowed := s.guard.ReserveSubmission(dupKey)
-	if !allowed {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "Идентичная запись уже была добавлена менее минуты назад."})
-		return
+	upsert := req.Category == "student_task" && s.sheets != nil
+	saved := false
+	if !upsert {
+		finish, allowed := s.guard.ReserveSubmission(dupKey)
+		if !allowed {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "Идентичная запись уже была добавлена менее минуты назад."})
+			return
+		}
+		defer func() { finish(saved) }()
 	}
 
-	saved := false
-	defer func() { finish(saved) }()
-
 	created, err := s.repo.CreateResearch(r.Context(), domain.CreateResearchInput{
-		LabID:             req.LabID,
-		Category:          req.Category,
-		Title:             req.Title,
-		ShortSummary:      req.ShortSummary,
-		Description:       req.Description,
-		ResearchDirection: req.ResearchDirection,
-		SupervisorName:    req.SupervisorName,
-		SupervisorRole:    req.SupervisorRole,
-		SupervisorContact: req.SupervisorContact,
-		RequiredHelp:      req.RequiredHelp,
-		RequiredSkills:    skills,
-		ExpectedOutcomes:  req.ExpectedOutcomes,
-		Timeline:          req.Timeline,
-		TargetAudience:    req.TargetAudience,
-		IsOpenForStudents: req.IsOpenForStudents,
-		IsPublic:          req.IsPublic,
-		Status:            req.Status,
-		CustomFields:      cleanedExtra,
+		TakenInDevelopment: req.TakenInDevelopment,
+		LabID:              req.LabID,
+		Category:           req.Category,
+		Title:              req.Title,
+		ShortSummary:       req.ShortSummary,
+		Description:        req.Description,
+		ResearchDirection:  req.ResearchDirection,
+		SupervisorName:     req.SupervisorName,
+		SupervisorRole:     req.SupervisorRole,
+		SupervisorContact:  req.SupervisorContact,
+		RequiredHelp:       req.RequiredHelp,
+		RequiredSkills:     skills,
+		ExpectedOutcomes:   req.ExpectedOutcomes,
+		Timeline:           req.Timeline,
+		TargetAudience:     req.TargetAudience,
+		IsOpenForStudents:  req.IsOpenForStudents && domain.AcceptsStudentApplications(req.Category),
+		IsPublic:           req.IsPublic,
+		Status:             req.Status,
+		CustomFields:       cleanedExtra,
 	})
 	if err != nil {
+		log.Printf("save faculty record: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось сохранить запись. Попробуйте снова позже."})
 		return
 	}

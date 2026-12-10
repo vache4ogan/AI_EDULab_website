@@ -70,6 +70,7 @@ export interface PublicStudentTask {
   supervisorName: string;
   status: ItemAvailabilityStatus;
   takenAt?: string;
+  canResubmit?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +91,7 @@ export interface PublicStudentTopic {
   expectedResult: string;
   status: ItemAvailabilityStatus;
   takenAt?: string;
+  canResubmit?: boolean;
   createdAt: string;
   updatedAt: string;
 }

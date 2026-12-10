@@ -80,3 +80,87 @@ func FilterPublicResearch(items []domain.PublicResearchItem, f domain.ResearchFi
 	}
 	return out
 }
+
+func newResearch(input domain.CreateResearchInput) domain.ResearchItem {
+	labName := "Лаборатория Университета Иннополис"
+	if lab, ok := FindLabByID(input.LabID); ok {
+		labName = lab.Name
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	return domain.ResearchItem{
+		ID:                GenerateID("RES"),
+		LabID:             input.LabID,
+		LabName:           labName,
+		Category:          input.Category,
+		Title:             input.Title,
+		ShortSummary:      input.ShortSummary,
+		Description:       input.Description,
+		ResearchDirection: input.ResearchDirection,
+		SupervisorName:    input.SupervisorName,
+		SupervisorRole:    input.SupervisorRole,
+		SupervisorContact: input.SupervisorContact,
+		RequiredHelp:      input.RequiredHelp,
+		RequiredSkills:    input.RequiredSkills,
+		ExpectedOutcomes:  input.ExpectedOutcomes,
+		Timeline:          input.Timeline,
+		TargetAudience:    input.TargetAudience,
+		IsOpenForStudents: input.IsOpenForStudents,
+		IsPublic:          input.IsPublic,
+		Status:            input.Status,
+		CreatedAt:         now,
+		UpdatedAt:         now,
+		CustomFields:      input.CustomFields,
+	}
+
+}
+
+func newApplication(input domain.CreateApplicationInput, related *domain.PublicResearchItem) domain.StudentApplication {
+	var researchID, researchTitle, labID, labName, supervisorName *string
+	if related != nil {
+		researchID = strPtr(related.ID)
+		researchTitle = strPtr(related.Title)
+		labID = strPtr(related.LabID)
+		labName = strPtr(related.LabName)
+		supervisorName = strPtr(related.SupervisorName)
+	} else if input.PreferredLabID != nil && *input.PreferredLabID != "" {
+		if lab, ok := FindLabByID(*input.PreferredLabID); ok {
+			labID = strPtr(lab.ID)
+			labName = strPtr(lab.Name)
+		}
+	}
+	if labName == nil {
+		labName = strPtr("Любая подходящая лаборатория")
+	}
+
+	uniName := input.UniversityName
+	if input.UniversityType == "innopolis" {
+		uniName = "Университет Иннополис"
+	}
+
+	return domain.StudentApplication{
+		ID:                  GenerateID("APP"),
+		ApplicationType:     input.ApplicationType,
+		ResearchID:          researchID,
+		ResearchTitle:       researchTitle,
+		LabID:               labID,
+		LabName:             labName,
+		SupervisorName:      supervisorName,
+		StudentFullName:     input.StudentFullName,
+		StudentEmail:        input.StudentEmail,
+		StudentTelegram:     input.StudentTelegram,
+		EducationProgram:    input.EducationProgram,
+		Course:              input.Course,
+		UniversityType:      input.UniversityType,
+		UniversityName:      uniName,
+		EducationLevel:      input.EducationLevel,
+		StudentTrack:        input.StudentTrack,
+		CurrentResearchInfo: input.CurrentResearchInfo,
+		Skills:              input.Skills,
+		Motivation:          input.Motivation,
+		Links:               input.Links,
+		Status:              "new",
+		CreatedAt:           time.Now().UTC().Format(time.RFC3339Nano),
+	}
+
+}

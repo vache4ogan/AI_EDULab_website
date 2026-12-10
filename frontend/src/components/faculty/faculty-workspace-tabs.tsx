@@ -652,6 +652,7 @@ const EMPTY_TASK = {
   additionalInfo: "",
   supervisorName: "",
   contour: "Обучение",
+  status: "free" as "free" | "taken",
 };
 
 export function FacultyTaskForm() {
@@ -679,7 +680,9 @@ export function FacultyTaskForm() {
       setForm(EMPTY_TASK);
       setFeedback({
         type: "success",
-        message: "Задача отправлена и появилась в открытом бэклоге студентов («Делать»).",
+        message: form.status === "taken"
+          ? "Задача сохранена со статусом «Взяли в разработку»."
+          : "Задача отправлена и появилась в открытом бэклоге студентов («Делать»).",
       });
       toast.success("Задача отправлена");
     } catch {
@@ -778,6 +781,15 @@ export function FacultyTaskForm() {
             placeholder="Стек, ссылки, формат взаимодействия"
           />
         </div>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <Switch
+          id="task-taken"
+          checked={form.status === "taken"}
+          onCheckedChange={(checked) => setForm({ ...form, status: checked ? "taken" : "free" })}
+        />
+        <Label htmlFor="task-taken">Взяли в разработку</Label>
       </div>
 
       <StatusBanner feedback={feedback} />

@@ -710,9 +710,9 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
               <Button variant="outline" onClick={() => setDetailTask(null)}>
                 Закрыть
               </Button>
-              {detailTask.status === "free" ? (
+              {(detailTask.status === "free" || detailTask.canResubmit) ? (
                 <Button onClick={() => openClaim("task", detailTask.id, detailTask.title)}>
-                  Забрать!
+                  {detailTask.canResubmit ? "Обновить заявку" : "Забрать!"}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
               ) : (
@@ -781,9 +781,9 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
               <Button variant="outline" onClick={() => setDetailTopic(null)}>
                 Закрыть
               </Button>
-              {detailTopic.status === "free" ? (
+              {(detailTopic.status === "free" || detailTopic.canResubmit) ? (
                 <Button onClick={() => openClaim("topic", detailTopic.id, detailTopic.title)}>
-                  Забрать!
+                  {detailTopic.canResubmit ? "Обновить заявку" : "Забрать!"}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
               ) : (

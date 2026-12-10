@@ -23,6 +23,10 @@ type Config struct {
 
 	// Google Sheets auth (Service Account or OAuth 2.0 Refresh Token)
 	SheetsWriteEnabled       bool
+	SheetsTasksID            string
+	SheetsTopicsID           string
+	SheetsCredentialsFile    string
+	SheetsCredentialsJSON    string
 	SheetsSpreadsheetID      string
 	SheetsResearchRange      string
 	SheetsApplicationsRange  string
@@ -112,7 +116,11 @@ func Load() Config {
 		TrustProxy:               os.Getenv("TRUST_PROXY") == "true",
 		DemoWriteEnabled:         env == "development" && os.Getenv("DEMO_WRITE_ENABLED") == "true",
 		SheetsWriteEnabled:       os.Getenv("GOOGLE_SHEETS_WRITE_ENABLED") == "true",
-		SheetsSpreadsheetID:      strings.TrimSpace(os.Getenv("GOOGLE_SHEETS_SPREADSHEET_ID")),
+		SheetsSpreadsheetID:      envOr("GOOGLE_SHEETS_SPREADSHEET_ID", "19_DiAixeYfAsoc5nRAJp8AQODbQy1SSuXlZQ6gWjUzY"),
+		SheetsTasksID:            envOr("GOOGLE_SHEETS_TASKS_ID", "1eTFe53NC-STgInqcwla7KP_yRLW5aRmY0efvXzHilyM"),
+		SheetsTopicsID:           envOr("GOOGLE_SHEETS_TOPICS_ID", "1z99gQRmqWbrplrdJ-o7tymrwuLSFt25aDmLGDzwGZnA"),
+		SheetsCredentialsFile:    strings.TrimSpace(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")),
+		SheetsCredentialsJSON:    strings.TrimSpace(os.Getenv("GOOGLE_SERVICE_ACCOUNT_JSON")),
 		SheetsResearchRange:      researchRange,
 		SheetsApplicationsRange:  appsRange,
 		ServiceAccountEmail:      strings.TrimSpace(os.Getenv("GOOGLE_SERVICE_ACCOUNT_EMAIL")),
@@ -171,15 +179,26 @@ func ParseServiceAccountPrivateKey(pemKey string) (*rsa.PrivateKey, error) {
 	return nil, errors.New("unable to parse Google Service Account RSA private key")
 }
 
+func (c Config) HasPortalSheetsCredentials() bool {
+	return c.SheetsCredentialsJSON != "" || c.SheetsCredentialsFile != "" || c.IsGoogleServiceAccountConfigured()
+}
+
+func envOr(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
+}
+
 func (c Config) Validate() error {
 	switch c.StorageProvider {
 	case "demo":
 		return nil
 	case "google_sheets":
-		if !c.IsGoogleAuthConfigured() {
+		if !c.HasPortalSheetsCredentials() && !c.IsGoogleOAuthConfigured() {
 			return errors.New("Google Sheets requires spreadsheet ID and either Service Account or OAuth credentials")
 		}
-		if c.IsGoogleServiceAccountConfigured() {
+		if c.SheetsCredentialsJSON == "" && c.SheetsCredentialsFile == "" && c.IsGoogleServiceAccountConfigured() {
 			if _, err := ParseServiceAccountPrivateKey(c.ServiceAccountPrivateKey); err != nil {
 				return err
 			}

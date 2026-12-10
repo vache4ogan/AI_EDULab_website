@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -33,8 +34,27 @@ func trimLenOk(s string, minLen, maxLen int) bool {
 
 // ---- Public Student Endpoints ("Делать" & "Исследовать") ----
 
-func (s *Server) handleListStudentTasks(w http.ResponseWriter, _ *http.Request) {
-	free, taken := s.portal.ListPublicTasks()
+func (s *Server) handleListStudentTasks(w http.ResponseWriter, r *http.Request) {
+	var free, taken []domain.PublicStudentTask
+	if s.sheets == nil {
+		free, taken = s.portal.ListPublicTasks()
+	} else {
+		items, claims, err := s.sheets.StudentBacklog(r.Context(), "student_task")
+		if err != nil {
+			log.Printf("load student backlog: %v", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Не удалось загрузить беклог."})
+			return
+		}
+		free, taken = []domain.PublicStudentTask{}, []domain.PublicStudentTask{}
+		for _, record := range items {
+			item := storage.SheetsStudentTask(record, claims[record.ID]).ToPublic()
+			if item.Status == "taken" {
+				taken = append(taken, item)
+			} else {
+				free = append(free, item)
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"free":  free,
 		"taken": taken,
@@ -42,8 +62,27 @@ func (s *Server) handleListStudentTasks(w http.ResponseWriter, _ *http.Request) 
 	})
 }
 
-func (s *Server) handleListStudentTopics(w http.ResponseWriter, _ *http.Request) {
-	free, taken := s.portal.ListPublicTopics()
+func (s *Server) handleListStudentTopics(w http.ResponseWriter, r *http.Request) {
+	var free, taken []domain.PublicStudentTopic
+	if s.sheets == nil {
+		free, taken = s.portal.ListPublicTopics()
+	} else {
+		items, claims, err := s.sheets.StudentBacklog(r.Context(), "research")
+		if err != nil {
+			log.Printf("load student backlog: %v", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Не удалось загрузить беклог."})
+			return
+		}
+		free, taken = []domain.PublicStudentTopic{}, []domain.PublicStudentTopic{}
+		for _, record := range items {
+			item := storage.SheetsStudentTopic(record, claims[record.ID]).ToPublic()
+			if item.Status == "taken" {
+				taken = append(taken, item)
+			} else {
+				free = append(free, item)
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"free":  free,
 		"taken": taken,
@@ -127,7 +166,19 @@ func (s *Server) handleClaimStudentTask(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	updated, err := s.portal.ClaimTask(id, claim)
+	var updated domain.PublicStudentTask
+	var err error
+	if s.sheets == nil {
+		updated, err = s.portal.ClaimTask(id, claim)
+	} else {
+		if !s.sheets.StorageStatus().WriteEnabled {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Приём заявок сейчас отключён."})
+			return
+		}
+		item, application, claimErr := s.sheets.ClaimBacklogItem(r.Context(), "student_task", id, claim)
+		err = claimErr
+		updated = storage.SheetsStudentTask(item, application).ToPublic()
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, storage.ErrNotFound):
@@ -158,7 +209,19 @@ func (s *Server) handleClaimStudentTopic(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	updated, err := s.portal.ClaimTopic(id, claim)
+	var updated domain.PublicStudentTopic
+	var err error
+	if s.sheets == nil {
+		updated, err = s.portal.ClaimTopic(id, claim)
+	} else {
+		if !s.sheets.StorageStatus().WriteEnabled {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Приём заявок сейчас отключён."})
+			return
+		}
+		item, application, claimErr := s.sheets.ClaimBacklogItem(r.Context(), "research", id, claim)
+		err = claimErr
+		updated = storage.SheetsStudentTopic(item, application).ToPublic()
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, storage.ErrNotFound):
@@ -179,8 +242,12 @@ func (s *Server) handleClaimStudentTopic(w http.ResponseWriter, r *http.Request)
 
 // ---- Authenticated Faculty Workspace Endpoints ----
 
-func (s *Server) requireFacultyAuth(w http.ResponseWriter, _ *http.Request) bool {
+func (s *Server) requireFacultyAuth(w http.ResponseWriter, r *http.Request) bool {
 	setNoStore(w)
+	if s.sheets != nil && r.Method != http.MethodPost && !s.auth.IsAuthenticated(r) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Требуется авторизация преподавателя."})
+		return false
+	}
 	return true
 }
 
@@ -188,7 +255,17 @@ func (s *Server) handleGetFacultyWorkspace(w http.ResponseWriter, r *http.Reques
 	if !s.requireFacultyAuth(w, r) {
 		return
 	}
-	writeJSON(w, http.StatusOK, s.portal.GetFacultyWorkspace())
+	workspace := s.portal.GetFacultyWorkspace()
+	if s.sheets != nil {
+		var err error
+		workspace, err = s.sheets.FacultyWorkspace(r.Context(), workspace.Directions)
+		if err != nil {
+			log.Printf("load faculty workspace: %v", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Не удалось загрузить данные преподавателей."})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, workspace)
 }
 
 // ---- Planned Papers ----
@@ -247,7 +324,13 @@ func (s *Server) handleCreatePaper(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errMsg})
 		return
 	}
-	created, err := s.portal.CreatePaper(in)
+	var created domain.PlannedPaper
+	var err error
+	if s.sheets != nil {
+		created, err = s.sheets.SavePaper(r.Context(), "", in)
+	} else {
+		created, err = s.portal.CreatePaper(in)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось сохранить статью."})
 		return
@@ -260,12 +343,22 @@ func (s *Server) handleUpdatePaper(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор записи."})
+		return
+	}
 	in, errMsg := parseAndValidatePaper(r)
 	if errMsg != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errMsg})
 		return
 	}
-	updated, err := s.portal.UpdatePaper(id, in)
+	var updated domain.PlannedPaper
+	var err error
+	if s.sheets != nil {
+		updated, err = s.sheets.SavePaper(r.Context(), id, in)
+	} else {
+		updated, err = s.portal.UpdatePaper(id, in)
+	}
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Статья не найдена."})
@@ -347,7 +440,13 @@ func (s *Server) handleCreateGraduates(w http.ResponseWriter, r *http.Request) {
 		valid = append(valid, norm)
 	}
 
-	created, err := s.portal.CreateGraduates(valid)
+	var created []domain.GraduateStudent
+	var err error
+	if s.sheets != nil {
+		created, err = s.sheets.SaveGraduates(r.Context(), "", valid)
+	} else {
+		created, err = s.portal.CreateGraduates(valid)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось сохранить обучающихся."})
 		return
@@ -360,6 +459,10 @@ func (s *Server) handleUpdateGraduate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор записи."})
+		return
+	}
 	var raw domain.GraduateStudent
 	if err := decodeJSON(r, &raw); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Некорректный формат JSON."})
@@ -370,7 +473,17 @@ func (s *Server) handleUpdateGraduate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errMsg})
 		return
 	}
-	updated, err := s.portal.UpdateGraduate(id, norm)
+	var updated domain.GraduateStudent
+	var err error
+	if s.sheets != nil {
+		var items []domain.GraduateStudent
+		items, err = s.sheets.SaveGraduates(r.Context(), id, []domain.GraduateStudent{norm})
+		if err == nil {
+			updated = items[0]
+		}
+	} else {
+		updated, err = s.portal.UpdateGraduate(id, norm)
+	}
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Запись обучающегося не найдена."})
@@ -488,6 +601,9 @@ func parseAndValidateTask(r *http.Request) (domain.StudentTask, string) {
 		utf8.RuneCountInString(in.SupervisorName) > 160 {
 		return in, "Превышена допустимая длина одного из полей задачи."
 	}
+	if in.Status != "taken" {
+		in.Status = "free"
+	}
 	if in.Contour == "" {
 		in.Contour = "Обучение"
 	}
@@ -503,7 +619,13 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errMsg})
 		return
 	}
-	created, err := s.portal.CreateTask(in)
+	var created domain.StudentTask
+	var err error
+	if s.sheets != nil {
+		created, err = s.sheets.SaveBacklogTask(r.Context(), "", in)
+	} else {
+		created, err = s.portal.CreateTask(in)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось сохранить задачу."})
 		return
@@ -516,12 +638,22 @@ func (s *Server) handleUpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор записи."})
+		return
+	}
 	in, errMsg := parseAndValidateTask(r)
 	if errMsg != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errMsg})
 		return
 	}
-	updated, err := s.portal.UpdateTask(id, in)
+	var updated domain.StudentTask
+	var err error
+	if s.sheets != nil {
+		updated, err = s.sheets.SaveBacklogTask(r.Context(), id, in)
+	} else {
+		updated, err = s.portal.UpdateTask(id, in)
+	}
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Задача не найдена."})
@@ -542,7 +674,13 @@ func (s *Server) handleDeletePaper(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор статьи."})
 		return
 	}
-	if err := s.portal.DeletePaper(id); err != nil {
+	var err error
+	if s.sheets != nil {
+		err = s.sheets.DeleteFacultyRecord(r.Context(), "paper", id)
+	} else {
+		err = s.portal.DeletePaper(id)
+	}
+	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Статья не найдена."})
 			return
@@ -562,7 +700,13 @@ func (s *Server) handleDeleteTask(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор задачи."})
 		return
 	}
-	if err := s.portal.DeleteTask(id); err != nil {
+	var err error
+	if s.sheets != nil {
+		err = s.sheets.DeleteFacultyRecord(r.Context(), "student_task", id)
+	} else {
+		err = s.portal.DeleteTask(id)
+	}
+	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Задача не найдена."})
 			return

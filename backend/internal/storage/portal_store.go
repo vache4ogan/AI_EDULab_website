@@ -386,7 +386,9 @@ func (s *PortalStore) CreateTask(t domain.StudentTask) (domain.StudentTask, erro
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	t.ID = GenerateID("TSK")
 	t.Source = "faculty"
-	t.Status = "free"
+	if t.Status != "taken" {
+		t.Status = "free"
+	}
 	t.TakenAt = ""
 	t.ClaimedBy = nil
 	t.CreatedAt = now

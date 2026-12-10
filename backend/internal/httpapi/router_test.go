@@ -125,6 +125,38 @@ func TestFacultyAuthAndProtectedEndpoints(t *testing.T) {
 	}
 }
 
+func TestStudentCanJoinOnlyTasksAndBacklogResearch(t *testing.T) {
+	for _, test := range []struct {
+		name, kind, researchID string
+		status                 int
+	}{
+		{"task", "project", "RES-2026-004", http.StatusCreated},
+		{"research", "project", "RES-2026-001", http.StatusCreated},
+		{"paper", "project", "RES-2026-002", http.StatusConflict},
+		{"thesis", "project", "RES-2026-003", http.StatusConflict},
+		{"conference", "project", "RES-2026-005", http.StatusConflict},
+		{"general", "general", "", http.StatusBadRequest},
+		{"ongoing research", "ongoing_research", "", http.StatusBadRequest},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			raw, err := json.Marshal(map[string]string{
+				"applicationType": test.kind, "researchId": test.researchID,
+				"studentFullName": "Test Student", "studentEmail": "student@example.test",
+				"universityType": "innopolis", "educationLevel": "master", "studentTrack": "newcomer",
+				"skills": "Python and Go", "motivation": "I would like to join the project.",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res := httptest.NewRecorder()
+			newTestHandler().ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/api/applications", bytes.NewReader(raw)))
+			if res.Code != test.status {
+				t.Fatalf("expected %d, got %d: %s", test.status, res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
 func TestApplicationWritesRequireWritableStorage(t *testing.T) {
 	cfg := config.Config{}
 	h := NewServer(storage.NewDemoRepository(cfg), auth.New(cfg), security.NewGuard(false), notify.New(cfg)).Routes()
@@ -133,40 +165,6 @@ func TestApplicationWritesRequireWritableStorage(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/applications", nil))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected read-only mode to reject application writes, got %d", rec.Code)
-	}
-}
-
-func TestOngoingResearchApplicationRequiresDescription(t *testing.T) {
-	h := newTestHandler()
-	payload := []byte(`{
-  "applicationType":"ongoing_research",
-  "studentFullName":"Иван Тестов",
-  "studentEmail":"test@example.com",
-  "universityType":"innopolis",
-  "educationLevel":"master",
-  "studentTrack":"already_researching",
-  "skills":"Go и Python",
-  "motivation":"Хочу получить консультацию по исследованию."
- }`)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/applications", bytes.NewReader(payload)))
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected rejection without research description, got %d", rec.Code)
-	}
-
-	var req map[string]any
-	if err := json.Unmarshal(payload, &req); err != nil {
-		t.Fatal(err)
-	}
-	req["currentResearchInfo"] = "Исследую образовательные платформы."
-	payload, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/applications", bytes.NewReader(payload)))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("expected a valid retry to succeed, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
 

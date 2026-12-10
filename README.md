@@ -38,3 +38,20 @@ cp deploy/env/.env.prod.example .env.prod
 ```
 
 Команды: `./prod.sh --no-build`, `./prod.sh status`, `./prod.sh logs proxy`, `./prod.sh down`.
+
+
+## Подключение Google Sheets
+
+В `.env.prod` задайте `STORAGE_PROVIDER=google_sheets`, `GOOGLE_SHEETS_WRITE_ENABLED=true`, `FACULTY_ACCESS_PASSWORD` и `SESSION_SECRET` (минимум 32 символа). Передайте однострочный JSON ключа в `GOOGLE_SERVICE_ACCOUNT_JSON` или заполните `GOOGLE_SERVICE_ACCOUNT_EMAIL` и `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`. При запуске Go напрямую можно передать путь к JSON в `GOOGLE_APPLICATION_CREDENTIALS`. Для текущих трёх книг ID заданы по умолчанию.
+
+Для отдельного комплекта таблиц укажите `GOOGLE_SHEETS_SPREADSHEET_ID`, `GOOGLE_SHEETS_TASKS_ID` и `GOOGLE_SHEETS_TOPICS_ID` и подготовьте вкладки перед запуском.
+
+```bash
+docker compose --env-file .env.prod -f deploy/docker-compose.yml run --rm --build backend -init-sheets
+```
+
+- «Делать» читает `DEV MVP` и «Задачи с лендинга». Форма преподавателя пишет задачи в «Задачи с лендинга». `DEV MVP` используется только для чтения.
+- «Исследовать» читает «Темы (копия)». Выбор задачи и выбор темы записываются в «Направления исследований» с одним из двух ID. Повторная заявка того же студента обновляет ту же строку.
+- Формы статей и магистрантов пишут на «Статьи» и «Магистранты, Аспиранты». Отдельная форма преподавателя о его научном направлении сохраняется в локальном хранилище портала.
+
+Запускайте один пишущий экземпляр бэкенда на комплект Google Sheets. Старые установки на OAuth продолжают использовать заданные диапазоны `Research` и `Applications`.

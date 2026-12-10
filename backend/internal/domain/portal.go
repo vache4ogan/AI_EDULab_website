@@ -44,6 +44,7 @@ type StudentTask struct {
 	Timeline        string        `json:"timeline"`
 	SupervisorName  string        `json:"supervisorName"`
 	Status          string        `json:"status"` // "free" | "taken"
+	CanResubmit     bool          `json:"canResubmit,omitempty"`
 	TakenAt         string        `json:"takenAt,omitempty"`
 	ClaimedBy       *StudentClaim `json:"claimedBy,omitempty"`
 	CreatedAt       string        `json:"createdAt"`
@@ -66,6 +67,7 @@ type PublicStudentTask struct {
 	Timeline        string `json:"timeline"`
 	SupervisorName  string `json:"supervisorName"`
 	Status          string `json:"status"`
+	CanResubmit     bool   `json:"canResubmit,omitempty"`
 	TakenAt         string `json:"takenAt,omitempty"`
 	CreatedAt       string `json:"createdAt"`
 	UpdatedAt       string `json:"updatedAt"`
@@ -88,6 +90,7 @@ func (t StudentTask) ToPublic() PublicStudentTask {
 		SupervisorName:  t.SupervisorName,
 		Status:          t.Status,
 		TakenAt:         t.TakenAt,
+		CanResubmit:     t.CanResubmit,
 		CreatedAt:       t.CreatedAt,
 		UpdatedAt:       t.UpdatedAt,
 	}
@@ -105,6 +108,7 @@ type StudentTopic struct {
 	Description          string        `json:"description"`
 	ExpectedResult       string        `json:"expectedResult"`
 	Status               string        `json:"status"` // "free" | "taken"
+	CanResubmit          bool          `json:"canResubmit,omitempty"`
 	TakenAt              string        `json:"takenAt,omitempty"`
 	ClaimedBy            *StudentClaim `json:"claimedBy,omitempty"`
 	CreatedAt            string        `json:"createdAt"`
@@ -123,6 +127,7 @@ type PublicStudentTopic struct {
 	Description          string `json:"description"`
 	ExpectedResult       string `json:"expectedResult"`
 	Status               string `json:"status"`
+	CanResubmit          bool   `json:"canResubmit,omitempty"`
 	TakenAt              string `json:"takenAt,omitempty"`
 	CreatedAt            string `json:"createdAt"`
 	UpdatedAt            string `json:"updatedAt"`
@@ -141,6 +146,7 @@ func (t StudentTopic) ToPublic() PublicStudentTopic {
 		ExpectedResult:       t.ExpectedResult,
 		Status:               t.Status,
 		TakenAt:              t.TakenAt,
+		CanResubmit:          t.CanResubmit,
 		CreatedAt:            t.CreatedAt,
 		UpdatedAt:            t.UpdatedAt,
 	}

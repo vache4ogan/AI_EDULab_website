@@ -71,18 +71,24 @@ validate_env() {
 
   storage_provider="$(read_env_var STORAGE_PROVIDER demo)"
   if [ "$storage_provider" = "google_sheets" ]; then
-    sheet_id="$(read_env_var GOOGLE_SHEETS_SPREADSHEET_ID)"
+    sa_json="$(read_env_var GOOGLE_SERVICE_ACCOUNT_JSON)"
     sa_email="$(read_env_var GOOGLE_SERVICE_ACCOUNT_EMAIL)"
     sa_key="$(read_env_var GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)"
     oauth_id="$(read_env_var GOOGLE_OAUTH_CLIENT_ID)"
     oauth_secret="$(read_env_var GOOGLE_OAUTH_CLIENT_SECRET)"
     oauth_refresh="$(read_env_var GOOGLE_OAUTH_REFRESH_TOKEN)"
 
-    if [ -z "$sheet_id" ]; then
-      echo "Ошибка: при STORAGE_PROVIDER=google_sheets требуется GOOGLE_SHEETS_SPREADSHEET_ID." >&2
+    faculty_password="$(read_env_var FACULTY_ACCESS_PASSWORD)"
+    session_secret="$(read_env_var SESSION_SECRET)"
+    if [ -z "$faculty_password" ] || [ "${#session_secret}" -lt 32 ]; then
+      echo "Ошибка: для Google Sheets задайте FACULTY_ACCESS_PASSWORD и SESSION_SECRET длиной от 32 символов." >&2
       exit 1
     fi
-    if [ -z "$sa_email" ] || [ -z "$sa_key" ]; then
+    if [ -z "$sa_json" ] && { [ -z "$sa_email" ] || [ -z "$sa_key" ]; }; then
+      if [ -z "$(read_env_var GOOGLE_SHEETS_SPREADSHEET_ID)" ]; then
+        echo "Ошибка: для OAuth укажите GOOGLE_SHEETS_SPREADSHEET_ID." >&2
+        exit 1
+      fi
       if [ -z "$oauth_id" ] || [ -z "$oauth_secret" ] || [ -z "$oauth_refresh" ]; then
         echo "Ошибка: при STORAGE_PROVIDER=google_sheets укажите Google Service Account или OAuth 2.0." >&2
         exit 1

@@ -80,6 +80,7 @@ export interface PublicResearchItem {
 }
 
 export interface CreateResearchInput {
+  takenInDevelopment?: boolean;
   labId: string;
   category: ResearchCategory;
   title: string;
@@ -110,6 +111,9 @@ export interface StudentApplication {
   supervisorName: string | null;
   studentFullName: string;
   studentEmail: string;
+  studentTelegram?: string;
+  educationProgram?: string;
+  course?: string;
   universityType: UniversityType;
   universityName: string;
   educationLevel: EducationLevel;
@@ -128,6 +132,9 @@ export interface CreateApplicationInput {
   preferredLabId?: string | null;
   studentFullName: string;
   studentEmail: string;
+  studentTelegram?: string;
+  educationProgram?: string;
+  course?: string;
   universityType: UniversityType;
   universityName: string;
   educationLevel: EducationLevel;
@@ -146,6 +153,11 @@ export interface ResearchFilterParams {
   audience?: TargetAudience | "all";
   onlyOpen?: boolean;
 }
+
+export const STUDENT_JOIN_LABELS: Partial<Record<ResearchCategory, string>> = {
+  student_task: "Делать",
+  research: "Исследовать",
+};
 
 export const RESEARCH_CATEGORY_LABELS: Record<ResearchCategory, string> = {
   research: "Исследование",

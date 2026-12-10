@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"log/slog"
 	"net/http"
 	"os"
@@ -19,6 +20,8 @@ import (
 )
 
 func main() {
+	initSheets := flag.Bool("init-sheets", false, "prepare the site tasks and student claims sheets")
+	flag.Parse()
 	cfg := config.Load()
 
 	if err := cfg.Validate(); err != nil {
@@ -26,10 +29,33 @@ func main() {
 		os.Exit(1)
 	}
 	var repo storage.Repository
-	if cfg.StorageProvider == "google_sheets" {
+	switch {
+	case cfg.StorageProvider == "google_sheets" && cfg.HasPortalSheetsCredentials():
+		sheets, err := storage.NewPortalSheetsRepository(cfg)
+		if err != nil {
+			slog.Error("Invalid service account", "error", err)
+			os.Exit(1)
+		}
+		if *initSheets {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			err := sheets.InitSheets(ctx)
+			cancel()
+			if err != nil {
+				slog.Error("Google Sheets initialization failed", "error", err)
+				os.Exit(1)
+			}
+			slog.Info("Листы для задач и заявок готовы")
+			return
+		}
+		repo = sheets
+	case cfg.StorageProvider == "google_sheets":
 		repo = storage.NewGoogleSheetsRepository(cfg)
-	} else {
+	default:
 		repo = storage.NewDemoRepository(cfg)
+	}
+	if *initSheets {
+		slog.Error("-init-sheets requires Google Sheets with a service account")
+		os.Exit(1)
 	}
 
 	authSvc := auth.New(cfg)

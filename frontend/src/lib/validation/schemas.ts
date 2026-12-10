@@ -107,6 +107,7 @@ export const createResearchSchema = z
       .max(120, "Слишком длинное описание сроков"),
     targetAudience: targetAudienceSchema,
     isOpenForStudents: z.boolean(),
+    takenInDevelopment: z.boolean(),
     isPublic: z.boolean(),
     status: researchStatusSchema,
     customFields: z.record(z.string(), z.string().max(400)).optional(),
@@ -174,6 +175,9 @@ export const createApplicationSchema = z
       .trim()
       .email("Введите корректный адрес электронной почты")
       .max(160, "Слишком длинный email"),
+    studentTelegram: z.string().trim().min(2, "Укажите ваш контакт в Telegram").max(160),
+    educationProgram: z.string().trim().min(2, "Укажите вашу программу обучения").max(160),
+    course: z.string().trim().min(1, "Укажите ваш курс").max(32),
     universityType: universityTypeSchema,
     universityName: z.string().trim().max(160, "Слишком длинное название вуза"),
     educationLevel: educationLevelSchema,

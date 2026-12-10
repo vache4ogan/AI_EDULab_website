@@ -17,6 +17,7 @@ import { RESEARCH_EXTRA_FIELDS } from "@/lib/forms/research-form-config";
 import {
   RESEARCH_CATEGORY_LABELS,
   RESEARCH_STATUS_LABELS,
+  STUDENT_JOIN_LABELS,
   ResearchCategory,
   ResearchItem,
   ResearchStatus,
@@ -53,6 +54,7 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
       timeline: "",
       targetAudience: "both",
       isOpenForStudents: true,
+      takenInDevelopment: false,
       isPublic: true,
       status: "recruiting",
       customFields: {},
@@ -61,6 +63,7 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
   });
 
   const selectedCategory = useWatch({ control: form.control, name: "category" });
+  const supportsApplications = Boolean(STUDENT_JOIN_LABELS[selectedCategory]);
   const isPublic = useWatch({ control: form.control, name: "isPublic" });
   const isOpenForStudents = useWatch({ control: form.control, name: "isOpenForStudents" });
 
@@ -103,10 +106,11 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
       const createdItem = data.item as ResearchItem;
       onCreated(createdItem);
       setLastCreatedId(createdItem.id);
-      toast.success(`Запись ${createdItem.id} успешно добавлена`);
+      toast.success(`Запись ${createdItem.id} сохранена`);
       form.reset({
         ...form.getValues(),
         title: "",
+        takenInDevelopment: false,
         shortSummary: "",
         description: "",
         requiredHelp: "",
@@ -232,6 +236,17 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
                 </Select>
               </div>
             </div>
+            {selectedCategory === "student_task" && (
+              <div className="flex items-center gap-2">
+                <input
+                  id="takenInDevelopment"
+                  type="checkbox"
+                  className="size-4 accent-emerald-700"
+                  {...form.register("takenInDevelopment")}
+                />
+                <Label htmlFor="takenInDevelopment">Взяли в разработку</Label>
+              </div>
+            )}
           </fieldset>
 
           {/* Section 2: Supervisor */}
@@ -494,29 +509,31 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
             <legend className="text-sm font-medium text-slate-900">Доступность и публикация</legend>
 
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
-              <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-                <div>
-                  <Label htmlFor="switch-open-students" className="text-sm font-medium text-slate-900">
-                    Открыто для заявок студентов
-                  </Label>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {isOpenForStudents
-                      ? "Студенты смогут откликнуться на этот проект."
-                      : "Кнопка отклика скрыта (информационная запись)."}
-                  </p>
+              {supportsApplications && (
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <div>
+                    <Label htmlFor="switch-open-students" className="text-sm font-medium text-slate-900">
+                      Открыто для заявок студентов
+                    </Label>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {isOpenForStudents
+                        ? "Студенты смогут откликнуться на этот проект."
+                        : "Кнопка отклика скрыта (информационная запись)."}
+                    </p>
+                  </div>
+                  <Controller
+                    control={form.control}
+                    name="isOpenForStudents"
+                    render={({ field }) => (
+                      <Switch
+                        id="switch-open-students"
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    )}
+                  />
                 </div>
-                <Controller
-                  control={form.control}
-                  name="isOpenForStudents"
-                  render={({ field }) => (
-                    <Switch
-                      id="switch-open-students"
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                    />
-                  )}
-                />
-              </div>
+              )}
 
               <div className="flex items-center justify-between gap-4 px-4 py-3.5">
                 <div>
