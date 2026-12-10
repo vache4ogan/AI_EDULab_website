@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PublicResearchItem, TARGET_AUDIENCE_LABELS } from "@/lib/types/domain";
+import { PublicResearchItem, STUDENT_JOIN_LABELS, TARGET_AUDIENCE_LABELS } from "@/lib/types/domain";
 import { formatRuDate } from "@/lib/utils";
 
 interface ProjectDetailModalProps {
@@ -37,6 +37,7 @@ export function ProjectDetailModal({
   onOpenChange,
   onApply,
 }: ProjectDetailModalProps) {
+  const joinLabel = project ? STUDENT_JOIN_LABELS[project.category] : undefined;
   const extraEntries = project
     ? Object.entries(project.customFields ?? {}).filter(([, value]) => Boolean(value?.trim()))
     : [];
@@ -122,21 +123,21 @@ export function ProjectDetailModal({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Закрыть
             </Button>
-            {project.isOpenForStudents ? (
+            {joinLabel && (project.isOpenForStudents ? (
               <Button
                 onClick={() => {
                   onOpenChange(false);
                   requestAnimationFrame(() => onApply(project));
                 }}
               >
-                Подать заявку
+                {joinLabel}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             ) : (
               <Button variant="secondary" disabled>
                 Набор закрыт
               </Button>
-            )}
+            ))}
           </DialogFooter>
         </DialogContent>
       )}

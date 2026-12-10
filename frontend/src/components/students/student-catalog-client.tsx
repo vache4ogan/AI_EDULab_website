@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Globe, RotateCcw, Search, Send } from "lucide-react";
+import { ArrowRight, Globe, RotateCcw, Search } from "lucide-react";
 import { ResearchCategoryBadge } from "@/components/research/category-badge";
 import { ApplicationModal } from "@/components/students/application-modal";
 import { ProjectDetailModal } from "@/components/students/project-detail-modal";
@@ -11,11 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { LABORATORIES } from "@/lib/data/seed";
 import {
-  ApplicationType,
   PublicResearchItem,
   RESEARCH_CATEGORY_LABELS,
   ResearchCategory,
   TargetAudience,
+  STUDENT_JOIN_LABELS,
 } from "@/lib/types/domain";
 
 const VALID_LAB_IDS = new Set(LABORATORIES.map((lab) => lab.id));
@@ -48,7 +48,6 @@ export function StudentCatalogClient({
   );
 
   const [appModalOpen, setAppModalOpen] = useState(false);
-  const [appMode, setAppMode] = useState<ApplicationType>("project");
   const [appProject, setAppProject] = useState<PublicResearchItem | null>(null);
 
   const directions = useMemo(() => {
@@ -138,14 +137,7 @@ export function StudentCatalogClient({
   };
 
   const openProjectApplication = (project: PublicResearchItem) => {
-    setAppMode("project");
     setAppProject(project);
-    setAppModalOpen(true);
-  };
-
-  const openGeneralApplication = () => {
-    setAppMode("general");
-    setAppProject(null);
     setAppModalOpen(true);
   };
 
@@ -158,14 +150,10 @@ export function StudentCatalogClient({
             Каталог исследований и задач
           </h1>
           <p className="mt-1.5 text-sm text-slate-600">
-            Выберите интересный проект или оставьте общую заявку на участие в научной работе.
+            Выберите задачу в «Делать» или тему в «Исследовать» и отправьте отклик.
           </p>
         </div>
 
-        <Button onClick={openGeneralApplication} className="w-full sm:w-auto shrink-0">
-          <Send className="h-4 w-4" aria-hidden="true" />
-          Оставить заявку
-        </Button>
       </div>
 
       {/* Search & Filters */}
@@ -222,7 +210,7 @@ export function StudentCatalogClient({
                 <option value="all">Все типы</option>
                 {(Object.keys(RESEARCH_CATEGORY_LABELS) as ResearchCategory[]).map((cat) => (
                   <option key={cat} value={cat}>
-                    {RESEARCH_CATEGORY_LABELS[cat]}
+                    {STUDENT_JOIN_LABELS[cat] ?? RESEARCH_CATEGORY_LABELS[cat]}
                   </option>
                 ))}
               </Select>
@@ -291,7 +279,7 @@ export function StudentCatalogClient({
             По выбранным фильтрам проектов не найдено
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Сбросьте фильтры или отправьте общую заявку через кнопку выше.
+            Сбросьте фильтры, чтобы увидеть весь каталог.
           </p>
           <div className="mt-4">
             <Button variant="outline" size="sm" onClick={resetFilters}>
@@ -368,12 +356,13 @@ export function StudentCatalogClient({
         onApply={openProjectApplication}
       />
 
-      <ApplicationModal
-        open={appModalOpen}
-        onOpenChange={setAppModalOpen}
-        mode={appMode}
-        project={appProject}
-      />
+      {appProject && (
+        <ApplicationModal
+          open={appModalOpen}
+          onOpenChange={setAppModalOpen}
+          project={appProject}
+        />
+      )}
     </div>
   );
 }

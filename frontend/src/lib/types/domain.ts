@@ -154,6 +154,11 @@ export interface ResearchFilterParams {
   onlyOpen?: boolean;
 }
 
+export const STUDENT_JOIN_LABELS: Partial<Record<ResearchCategory, string>> = {
+  student_task: "Делать",
+  research: "Исследовать",
+};
+
 export const RESEARCH_CATEGORY_LABELS: Record<ResearchCategory, string> = {
   research: "Исследование",
   paper: "Научная статья",

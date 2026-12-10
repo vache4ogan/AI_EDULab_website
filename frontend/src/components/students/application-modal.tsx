@@ -17,9 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { LABORATORIES } from "@/lib/data/seed";
 import {
-  ApplicationType,
   EDUCATION_LEVEL_LABELS,
   EducationLevel,
   PublicResearchItem,
@@ -32,8 +30,7 @@ import {
 interface ApplicationModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  mode: ApplicationType;
-  project?: PublicResearchItem | null;
+  project: PublicResearchItem;
 }
 
 interface SubmittedReceipt {
@@ -46,7 +43,6 @@ interface SubmittedReceipt {
 export function ApplicationModal({
   open,
   onOpenChange,
-  mode,
   project,
 }: ApplicationModalProps) {
   const [receipt, setReceipt] = useState<SubmittedReceipt | null>(null);
@@ -56,9 +52,9 @@ export function ApplicationModal({
     resolver: zodResolver(createApplicationSchema),
     mode: "onBlur",
     defaultValues: {
-      applicationType: mode,
-      researchId: project?.id ?? null,
-      preferredLabId: project?.labId ?? "",
+      applicationType: "project",
+      researchId: project.id,
+      preferredLabId: project.labId,
       studentFullName: "",
       studentEmail: "",
       studentTelegram: "",
@@ -67,7 +63,7 @@ export function ApplicationModal({
       universityType: "innopolis",
       universityName: "",
       educationLevel: "bachelor",
-      studentTrack: mode === "ongoing_research" ? "already_researching" : "newcomer",
+      studentTrack: "newcomer",
       currentResearchInfo: "",
       skills: "",
       motivation: "",
@@ -82,9 +78,9 @@ export function ApplicationModal({
   useEffect(() => {
     if (open) {
       form.reset({
-        applicationType: mode,
-        researchId: mode === "project" ? (project?.id ?? null) : null,
-        preferredLabId: mode === "project" ? (project?.labId ?? "") : "",
+        applicationType: "project",
+        researchId: project.id,
+        preferredLabId: project.labId,
         studentFullName: "",
         studentEmail: "",
         studentTelegram: "",
@@ -93,7 +89,7 @@ export function ApplicationModal({
         universityType: "innopolis",
         universityName: "",
         educationLevel: "bachelor",
-        studentTrack: mode === "ongoing_research" ? "already_researching" : "newcomer",
+        studentTrack: "newcomer",
         currentResearchInfo: "",
         skills: "",
         motivation: "",
@@ -101,7 +97,7 @@ export function ApplicationModal({
         website: "",
       });
     }
-  }, [open, mode, project, form]);
+  }, [open, project, form]);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
@@ -119,8 +115,8 @@ export function ApplicationModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...values,
-          applicationType: mode,
-          researchId: mode === "project" ? (project?.id ?? null) : null,
+          applicationType: "project",
+          researchId: project.id,
           universityName:
             values.universityType === "innopolis"
               ? "Университет Иннополис"
@@ -150,20 +146,14 @@ export function ApplicationModal({
     }
   };
 
-  const titleText =
-    mode === "project" ? "Отклик на проект" : "Заявка на участие в научной работе";
-
-  const descriptionText =
-    mode === "project"
-      ? "Заявка поступит руководителю выбранного проекта."
-      : "Координаторы лабораторий подберут подходящее исследование под ваш профиль.";
+  const titleText = project.category === "student_task" ? "Отклик на задачу" : "Отклик на тему";
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{titleText}</DialogTitle>
-          <DialogDescription>{descriptionText}</DialogDescription>
+          <DialogDescription>Заявка поступит руководителю.</DialogDescription>
         </DialogHeader>
 
         {receipt ? (
@@ -204,28 +194,12 @@ export function ApplicationModal({
               />
             </div>
 
-            {mode === "project" && project && (
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-                <p className="text-sm font-medium text-slate-900">{project.title}</p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {project.labName} · {project.supervisorName}
-                </p>
-              </div>
-            )}
-
-            {mode !== "project" && (
-              <div className="space-y-1.5">
-                <Label htmlFor="preferredLabId">Лаборатория</Label>
-                <Select id="preferredLabId" {...form.register("preferredLabId")}>
-                  <option value="">Любая подходящая лаборатория</option>
-                  {LABORATORIES.map((lab) => (
-                    <option key={lab.id} value={lab.id}>
-                      {lab.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            )}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+              <p className="text-sm font-medium text-slate-900">{project.title}</p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {project.labName}{project.supervisorName ? ` · ${project.supervisorName}` : ""}
+              </p>
+            </div>
 
             <div className="grid gap-3.5 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -411,7 +385,7 @@ export function ApplicationModal({
               </label>
             </div>
 
-            {(studentTrack === "already_researching" || mode === "ongoing_research") && (
+            {studentTrack === "already_researching" && (
               <div className="space-y-1.5">
                 <Label htmlFor="currentResearchInfo">Текущее исследование</Label>
                 <Textarea

@@ -59,6 +59,10 @@ type PublicResearchItem struct {
 	CustomFields      map[string]string `json:"customFields,omitempty"`
 }
 
+func AcceptsStudentApplications(category string) bool {
+	return category == "student_task" || category == "research"
+}
+
 func (r ResearchItem) ToPublic() PublicResearchItem {
 	fields := make(map[string]string, len(r.CustomFields))
 	for key, value := range r.CustomFields {
@@ -83,7 +87,7 @@ func (r ResearchItem) ToPublic() PublicResearchItem {
 		ExpectedOutcomes:  r.ExpectedOutcomes,
 		Timeline:          r.Timeline,
 		TargetAudience:    r.TargetAudience,
-		IsOpenForStudents: r.IsOpenForStudents,
+		IsOpenForStudents: r.IsOpenForStudents && AcceptsStudentApplications(r.Category),
 		Status:            r.Status,
 		CreatedAt:         r.CreatedAt,
 		CustomFields:      fields,
@@ -113,6 +117,7 @@ type CreateResearchInput struct {
 }
 
 type StudentApplication struct {
+	ResearchSourceID    string  `json:"researchSourceId,omitempty"`
 	WasUpdated          bool    `json:"-"`
 	ID                  string  `json:"id"`
 	ApplicationType     string  `json:"applicationType"`

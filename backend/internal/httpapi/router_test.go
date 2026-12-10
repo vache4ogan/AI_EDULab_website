@@ -124,3 +124,34 @@ func TestFacultyAuthAndProtectedEndpoints(t *testing.T) {
 		t.Fatalf("expected 200 with cookie, got %d", recAuth.Code)
 	}
 }
+
+func TestStudentCanJoinOnlyTasksAndBacklogResearch(t *testing.T) {
+	for _, test := range []struct {
+		name, kind, researchID string
+		status                 int
+	}{
+		{"task", "project", "RES-2026-004", http.StatusCreated},
+		{"research", "project", "RES-2026-001", http.StatusCreated},
+		{"paper", "project", "RES-2026-002", http.StatusConflict},
+		{"thesis", "project", "RES-2026-003", http.StatusConflict},
+		{"conference", "project", "RES-2026-005", http.StatusConflict},
+		{"general", "general", "", http.StatusBadRequest},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			raw, err := json.Marshal(map[string]string{
+				"applicationType": test.kind, "researchId": test.researchID,
+				"studentFullName": "Test Student", "studentEmail": "student@example.test",
+				"universityType": "innopolis", "educationLevel": "master", "studentTrack": "newcomer",
+				"skills": "Python and Go", "motivation": "I would like to join the project.",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res := httptest.NewRecorder()
+			newTestHandler().ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/api/applications", bytes.NewReader(raw)))
+			if res.Code != test.status {
+				t.Fatalf("expected %d, got %d: %s", test.status, res.Code, res.Body.String())
+			}
+		})
+	}
+}

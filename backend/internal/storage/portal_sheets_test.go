@@ -190,7 +190,7 @@ func TestPortalSheetsTracksSelectionsAndUpdatesRows(t *testing.T) {
 	if updated.ID != newApplication.ID || updated.CreatedAt != newApplication.CreatedAt ||
 		len(claims.rows) != 2 || claims.cell(1, "Курс") != "2" || claims.cell(1, "Ручная заметка") != "Рассмотрено" ||
 		claims.cell(1, taskSelection) != selected.Title || claims.cell(1, taskSelectionID) != selected.ID ||
-		claims.cell(1, taskSourceID) != "A-01" || claims.cell(1, "Контакт (ТГ)") != "@student" ||
+		claims.cell(1, claimEmail) != nil || claims.cell(1, portalID) != nil || claims.cell(1, taskSourceID) != nil || claims.cell(1, "Контакт (ТГ)") != "@student" ||
 		claims.cell(1, "Тип программы") != "Магистратура" || claims.cell(1, "Программа обучения") != "Software Engineering" {
 		t.Fatal("resubmission did not preserve the claim ID and staff notes or map the new data")
 	}
@@ -209,7 +209,7 @@ func TestPortalSheetsTracksSelectionsAndUpdatesRows(t *testing.T) {
 		t.Fatal("an independent topic choice must go into the topic columns in a separate row")
 	}
 	apps, err := repo.ListApplications(ctx)
-	if err != nil || len(apps) != 2 || deref(apps[0].ResearchID) != topic.ID || deref(apps[1].ResearchID) != selected.ID {
+	if err != nil || len(apps) != 2 || deref(apps[0].ResearchID) != topic.ID || deref(apps[1].ResearchID) != selected.ID || apps[1].ResearchSourceID != "A-01" {
 		t.Fatalf("round-trip failed: %+v, %v", apps, err)
 	}
 }

@@ -174,11 +174,20 @@ func (p *sheetPatch) checkbox(row int, name string) {
 	}})
 }
 
+func (p *sheetPatch) columnProperties(name string, properties map[string]any, fields string) {
+	column := p.column(name)
+	p.requests = append(p.requests, map[string]any{"updateDimensionProperties": map[string]any{
+		"range":      map[string]any{"sheetId": p.table.ref.id, "dimension": "COLUMNS", "startIndex": column, "endIndex": column + 1},
+		"properties": properties,
+		"fields":     fields,
+	}})
+}
+
 func (r *PortalSheetsRepository) apply(ctx context.Context, p sheetPatch) error {
 	if p.table.ref == r.legacyTasks() {
 		return fmt.Errorf("лист %q доступен только для чтения", p.table.ref.title)
 	}
-	if len(p.changes) == 0 {
+	if len(p.changes) == 0 && len(p.requests) == 0 {
 		return nil
 	}
 	width, height := p.table.width, p.table.height

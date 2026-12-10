@@ -153,7 +153,9 @@ func (r *PortalSheetsRepository) ListApplications(ctx context.Context) ([]domain
 		app.StudentTelegram = table.get(i, "Контакт (ТГ)")
 		app.EducationProgram = table.get(i, "Программа обучения")
 		app.Course = table.get(i, "Курс")
-		app.StudentEmail = table.get(i, claimEmail)
+		if app.StudentEmail == "" {
+			app.StudentEmail = table.get(i, claimEmail)
+		}
 		if app.ID == "" {
 			app.ID = fmt.Sprintf("sheet-claim-%d", i+1)
 			app.Status = "new"
@@ -179,51 +181,53 @@ func (r *PortalSheetsRepository) CreateApplication(ctx context.Context, input do
 	}
 	r.writeMu.Lock()
 	defer r.writeMu.Unlock()
-	var related *domain.PublicResearchItem
-	if input.ApplicationType == "project" {
-		var err error
-		related, err = r.verifySelection(ctx, input)
-		if err != nil {
-			return domain.StudentApplication{}, err
-		}
+	if input.ApplicationType != "project" {
+		return domain.StudentApplication{}, ErrResearchUnavailable
+	}
+	related, err := r.verifySelection(ctx, input)
+	if err != nil {
+		return domain.StudentApplication{}, err
 	}
 	table, err := r.readClaims(ctx)
 	if err != nil {
 		return domain.StudentApplication{}, err
 	}
 	app := newApplication(input, related)
+	app.ResearchSourceID = related.SourceID
 	app.ID, err = portalRecordID("APP")
 	if err != nil {
 		return domain.StudentApplication{}, err
 	}
 	row := len(table.rows)
-	idColumn, titleColumn, originalIDColumn := researchSelectionID, "", ""
-	if related != nil {
-		switch related.Category {
-		case "student_task":
-			idColumn, titleColumn, originalIDColumn = taskSelectionID, taskSelection, taskSourceID
-		case "research", "thesis":
-			idColumn, titleColumn, originalIDColumn = topicSelectionID, topicSelection, topicSourceID
+	idColumn, titleColumn := topicSelectionID, topicSelection
+	if related.Category == "student_task" {
+		idColumn, titleColumn = taskSelectionID, taskSelection
+	}
+	for i := 1; i < len(table.rows); i++ {
+		if table.get(i, idColumn) != related.ID {
+			continue
 		}
-		for i := 1; i < len(table.rows); i++ {
-			if table.get(i, idColumn) != related.ID || !sameValue(table.get(i, claimEmail), app.StudentEmail) {
-				continue
+		var previous domain.StudentApplication
+		if raw := table.get(i, claimRecord); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &previous); err != nil {
+				return domain.StudentApplication{}, errors.New("некорректные данные существующей заявки")
 			}
-			var previous domain.StudentApplication
-			if raw := table.get(i, claimRecord); raw != "" {
-				if err := json.Unmarshal([]byte(raw), &previous); err != nil {
-					return domain.StudentApplication{}, errors.New("некорректные данные существующей заявки")
-				}
-			}
-			row = i
-			app.WasUpdated = true
-			if previous.ID != "" {
-				app.ID, app.CreatedAt, app.Status = previous.ID, previous.CreatedAt, previous.Status
-			} else if id := table.get(i, portalID); id != "" {
-				app.ID = id
-			}
-			break
 		}
+		email := previous.StudentEmail
+		if email == "" {
+			email = table.get(i, claimEmail)
+		}
+		if !sameValue(email, app.StudentEmail) {
+			continue
+		}
+		row = i
+		app.WasUpdated = true
+		if previous.ID != "" {
+			app.ID, app.CreatedAt, app.Status = previous.ID, previous.CreatedAt, previous.Status
+		} else if id := table.get(i, portalID); id != "" {
+			app.ID = id
+		}
+		break
 	}
 	patch := table.patch()
 	patch.set(row, "ФИО", app.StudentFullName)
@@ -231,17 +235,8 @@ func (r *PortalSheetsRepository) CreateApplication(ctx context.Context, input do
 	patch.set(row, "Тип программы", educationLabels[app.EducationLevel])
 	patch.set(row, "Программа обучения", app.EducationProgram)
 	patch.set(row, "Курс", app.Course)
-	patch.set(row, portalID, app.ID)
-	patch.set(row, claimEmail, strings.ToLower(app.StudentEmail))
-	if related != nil {
-		patch.set(row, idColumn, related.ID)
-		if titleColumn != "" {
-			patch.set(row, titleColumn, related.Title)
-		}
-		if originalIDColumn != "" {
-			patch.set(row, originalIDColumn, related.SourceID)
-		}
-	}
+	patch.set(row, idColumn, related.ID)
+	patch.set(row, titleColumn, related.Title)
 	raw, err := json.Marshal(app)
 	if err != nil {
 		return domain.StudentApplication{}, err
@@ -255,7 +250,7 @@ func (r *PortalSheetsRepository) CreateApplication(ctx context.Context, input do
 
 func (r *PortalSheetsRepository) verifySelection(ctx context.Context, input domain.CreateApplicationInput) (*domain.PublicResearchItem, error) {
 	selected := input.SelectedResearch
-	if selected == nil || selected.ID != deref(input.ResearchID) {
+	if selected == nil || selected.ID != deref(input.ResearchID) || !domain.AcceptsStudentApplications(selected.Category) {
 		return nil, ErrResearchUnavailable
 	}
 	for _, source := range r.catalog() {
@@ -267,7 +262,7 @@ func (r *PortalSheetsRepository) verifySelection(ctx context.Context, input doma
 			return nil, err
 		}
 		for _, item := range r.catalogRows(table, source) {
-			if item.ID == selected.ID && item.IsPublic && item.IsOpenForStudents &&
+			if item.ID == selected.ID && domain.AcceptsStudentApplications(item.Category) && item.IsPublic && item.IsOpenForStudents &&
 				(item.TargetAudience == "both" || item.TargetAudience == input.UniversityType) {
 				public := item.ToPublic()
 				return &public, nil

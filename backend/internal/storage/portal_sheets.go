@@ -130,8 +130,15 @@ func (r *PortalSheetsRepository) InitSheets(ctx context.Context) error {
 		return err
 	}
 	patch := table.patch()
-	for _, name := range []string{taskSelectionID, topicSelectionID, researchSelectionID, portalID, claimEmail, claimRecord, taskSourceID, topicSourceID} {
+	for _, name := range []string{taskSelectionID, topicSelectionID} {
 		patch.column(name)
+		patch.columnProperties(name, map[string]any{"hiddenByUser": false, "pixelSize": 180}, "hiddenByUser,pixelSize")
+	}
+	patch.column(claimRecord)
+	for _, name := range []string{claimRecord, researchSelectionID, portalID, claimEmail, taskSourceID, topicSourceID} {
+		if _, exists := table.columns[name]; exists {
+			patch.columnProperties(name, map[string]any{"hiddenByUser": true}, "hiddenByUser")
+		}
 	}
 	return r.apply(ctx, patch)
 }
