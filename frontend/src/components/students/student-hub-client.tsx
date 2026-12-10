@@ -1,5 +1,7 @@
 "use client";
 
+import { portalRequest } from "@/lib/api/portal-request";
+
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -127,8 +129,8 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
   const refreshData = async () => {
     try {
       const [tasksRes, topicsRes] = await Promise.all([
-        fetch("/api/students/tasks", { cache: "no-store" }),
-        fetch("/api/students/topics", { cache: "no-store" }),
+        portalRequest("/api/students/tasks", { cache: "no-store" }),
+        portalRequest("/api/students/topics", { cache: "no-store" }),
       ]);
       if (tasksRes.ok) {
         setTasksData((await tasksRes.json()) as StudentTasksResponse);

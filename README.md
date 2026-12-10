@@ -55,3 +55,27 @@ docker compose --env-file .env.prod -f deploy/docker-compose.yml run --rm --buil
 - Формы статей и магистрантов пишут на «Статьи» и «Магистранты, Аспиранты». Отдельная форма преподавателя о его научном направлении сохраняется в локальном хранилище портала.
 
 Запускайте один пишущий экземпляр бэкенда на комплект Google Sheets. Старые установки на OAuth продолжают использовать заданные диапазоны `Research` и `Applications`.
+
+## Веб-приложение Google Apps Script
+
+Сборка использует интерфейс из `frontend/src`, функции из `deploy/apps-script/src` и Google Sheets для каталога и форм. Портал открывается после входа в аккаунт Google. Для операций с таблицами он использует сервисный аккаунт.
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build:apps-script
+node --test deploy/apps-script/smoke.test.mjs
+```
+
+Команда сборки создаёт `deploy/apps-script/build`. Для обновления опубликованного портала укажите `scriptId` и `"rootDir": "build"` в локальном `deploy/apps-script/.clasp.json`. Проверьте проект и ID текущего развёртывания перед обновлением.
+
+```bash
+cd deploy/apps-script
+npx --yes @google/clasp@3 login
+npx --yes @google/clasp@3 list-deployments
+npx --yes @google/clasp@3 push --force
+npx --yes @google/clasp@3 redeploy ID_РАЗВЁРТЫВАНИЯ --description "Lab Web — Google Apps Script"
+```
+
+При первом запуске после публикации или изменения разрешений откройте ссылку под аккаунтом публикации и подтвердите доступ в Google.
+
+В свойствах скрипта добавьте `GOOGLE_SERVICE_ACCOUNT_JSON` с JSON-ключом бота. Боту нужны права редактора трёх книг, а в его проекте Google Cloud должен быть включён Google Sheets API. Для работы с другими книгами задайте ID в свойствах скрипта `GOOGLE_SHEETS_SPREADSHEET_ID`, `GOOGLE_SHEETS_TASKS_ID` и `GOOGLE_SHEETS_TOPICS_ID`. Новые направления преподавателей сохраняются на вкладке «Направления преподавателей». Портал создаёт её при первой отправке формы.

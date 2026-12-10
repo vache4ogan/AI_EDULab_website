@@ -1,5 +1,7 @@
 "use client";
 
+import { portalRequest } from "@/lib/api/portal-request";
+
 import { FormEvent, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Plus, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -70,7 +72,7 @@ export function PapersForm() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/faculty/papers", {
+      const res = await portalRequest("/api/faculty/papers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
@@ -307,7 +309,7 @@ export function GraduatesForm() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/faculty/graduates", {
+      const res = await portalRequest("/api/faculty/graduates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items: nonEmpty }),
@@ -515,7 +517,7 @@ export function DirectionsForm() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/faculty/directions", {
+      const res = await portalRequest("/api/faculty/directions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
@@ -665,7 +667,7 @@ export function FacultyTaskForm() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/faculty/tasks", {
+      const res = await portalRequest("/api/faculty/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),

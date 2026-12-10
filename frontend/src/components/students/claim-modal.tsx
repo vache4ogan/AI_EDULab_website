@@ -1,5 +1,7 @@
 "use client";
 
+import { portalRequest } from "@/lib/api/portal-request";
+
 import { FormEvent, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -94,7 +96,7 @@ export function ClaimModal({
           ? `/api/students/tasks/${encodeURIComponent(itemId)}/claim`
           : `/api/students/topics/${encodeURIComponent(itemId)}/claim`;
 
-      const res = await fetch(endpoint, {
+      const res = await portalRequest(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

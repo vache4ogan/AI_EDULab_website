@@ -17,3 +17,8 @@ coverage/
 .DS_Store
 *.pem
 *.log
+
+# Google Apps Script build and local project settings
+deploy/apps-script/build/
+.clasp.json
+.clasprc.json
