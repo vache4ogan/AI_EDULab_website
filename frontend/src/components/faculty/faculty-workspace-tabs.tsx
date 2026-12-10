@@ -96,7 +96,7 @@ export function PapersForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5"
+      className="space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
@@ -243,7 +243,7 @@ export function PapersForm() {
       <StatusBanner feedback={feedback} />
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={submitting}>
           {submitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -333,7 +333,7 @@ export function GraduatesForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5"
+      className="space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8"
     >
       <p className="text-xs text-slate-500">
         Можно добавить сразу нескольких человек и заполнить не все поля — достаточно указать ФИО
@@ -474,7 +474,7 @@ export function GraduatesForm() {
           Добавить ещё человека
         </Button>
 
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={submitting}>
           {submitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -541,7 +541,7 @@ export function DirectionsForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5"
+      className="space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
@@ -623,7 +623,7 @@ export function DirectionsForm() {
       <StatusBanner feedback={feedback} />
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={submitting}>
           {submitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -696,7 +696,7 @@ export function FacultyTaskForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5"
+      className="space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5 sm:col-span-2">
@@ -795,7 +795,7 @@ export function FacultyTaskForm() {
       <StatusBanner feedback={feedback} />
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={submitting}>
           {submitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

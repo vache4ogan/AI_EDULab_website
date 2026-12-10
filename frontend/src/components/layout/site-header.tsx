@@ -37,7 +37,7 @@ export function SiteHeader() {
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-2.5 group"
         >
-          <div className="flex h-8.5 w-8.5 items-center justify-center rounded-lg bg-emerald-700 text-white shadow-xs transition-colors group-hover:bg-emerald-800">
+          <div className="flex h-8.5 w-8.5 items-center justify-center rounded-lg bg-[#174b30] text-white transition-colors group-hover:bg-emerald-800">
             <FlaskConical className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="flex flex-col">
@@ -62,7 +62,7 @@ export function SiteHeader() {
                 className={cn(
                   "rounded-lg px-3.5 py-2 text-sm font-medium transition-colors",
                   isActive
-                    ? "bg-slate-100 text-slate-950"
+                    ? "bg-emerald-50 text-emerald-900"
                     : "text-slate-600 hover:bg-slate-100/70 hover:text-slate-900",
                 )}
               >
@@ -79,7 +79,7 @@ export function SiteHeader() {
           aria-expanded={mobileOpen}
           aria-controls="mobile-nav"
           aria-label={mobileOpen ? "Закрыть меню" : "Открыть меню"}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 md:hidden cursor-pointer"
+          className="inline-flex size-11 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 md:hidden cursor-pointer"
         >
           {mobileOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
         </button>
@@ -102,9 +102,9 @@ export function SiteHeader() {
                   onClick={() => setMobileOpen(false)}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "rounded-lg px-3 py-2.5 text-sm font-medium",
+                    "rounded-lg px-3 py-3 text-sm font-medium",
                     isActive
-                      ? "bg-slate-100 text-slate-950"
+                      ? "bg-emerald-50 text-emerald-900"
                       : "text-slate-700 hover:bg-slate-50",
                   )}
                 >
