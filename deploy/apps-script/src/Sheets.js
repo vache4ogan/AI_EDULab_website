@@ -40,7 +40,7 @@ const TABLES_ = {
     [H_.id, H_.taskTitle, H_.audience, H_.open, H_.taken, H_.taskDescription,
       "Сложность", "Переиспользование", "Статус портфеля", "Контур", H_.supervisor,
       "Контакт руководителя", H_.direction]],
-  topics: [TOPICS_BOOK_, 1940256413, "Темы (копия)",
+  topics: [TOPICS_BOOK_, 1940256413, "Направления тем преподавателей",
     [H_.id, H_.topicTitle, H_.direction, H_.topicSupervisors, H_.taken]],
   claims: [RESEARCH_BOOK_, 1604856510, "Направления исследований",
     ["ФИО", "Контакт (ТГ)", "Тип программы", "Программа обучения", "Курс", H_.taskChoice, H_.topicChoice]],
