@@ -123,6 +123,7 @@ func (s *PortalStore) ClaimTask(id string, claim domain.ClaimInput) (domain.Publ
 			return domain.PublicStudentTask{}, ErrAlreadyTaken
 		}
 		now := time.Now().UTC().Format(time.RFC3339Nano)
+		prevUpdatedAt := s.data.Tasks[i].UpdatedAt
 		s.data.Tasks[i].Status = "taken"
 		s.data.Tasks[i].TakenAt = now
 		s.data.Tasks[i].UpdatedAt = now
@@ -142,6 +143,7 @@ func (s *PortalStore) ClaimTask(id string, claim domain.ClaimInput) (domain.Publ
 			// Roll back in-memory state if persistence fails
 			s.data.Tasks[i].Status = "free"
 			s.data.Tasks[i].TakenAt = ""
+			s.data.Tasks[i].UpdatedAt = prevUpdatedAt
 			s.data.Tasks[i].ClaimedBy = nil
 			return domain.PublicStudentTask{}, err
 		}
@@ -179,6 +181,7 @@ func (s *PortalStore) ClaimTopic(id string, claim domain.ClaimInput) (domain.Pub
 			return domain.PublicStudentTopic{}, ErrAlreadyTaken
 		}
 		now := time.Now().UTC().Format(time.RFC3339Nano)
+		prevUpdatedAt := s.data.Topics[i].UpdatedAt
 		s.data.Topics[i].Status = "taken"
 		s.data.Topics[i].TakenAt = now
 		s.data.Topics[i].UpdatedAt = now
@@ -197,6 +200,7 @@ func (s *PortalStore) ClaimTopic(id string, claim domain.ClaimInput) (domain.Pub
 		if err := s.persistLocked(); err != nil {
 			s.data.Topics[i].Status = "free"
 			s.data.Topics[i].TakenAt = ""
+			s.data.Topics[i].UpdatedAt = prevUpdatedAt
 			s.data.Topics[i].ClaimedBy = nil
 			return domain.PublicStudentTopic{}, err
 		}
