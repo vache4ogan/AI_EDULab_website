@@ -102,7 +102,7 @@ func (r *PortalSheetsRepository) siteTasks() sheetRef {
 }
 
 func (r *PortalSheetsRepository) topics() sheetRef {
-	return sheetRef{r.cfg.SheetsTopicsID, 1940256413, "Темы (копия)"}
+	return sheetRef{r.cfg.SheetsTopicsID, 1940256413, "Направления тем преподавателей"}
 }
 
 func (r *PortalSheetsRepository) papers() sheetRef {
