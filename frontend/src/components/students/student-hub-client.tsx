@@ -665,12 +665,6 @@ export function StudentHubClient({
                     </dd>
                   </div>
                 )}
-                {detailTopic.relatedTasks && (
-                  <div>
-                    <dt className="text-slate-500">Связанные задачи</dt>
-                    <dd className="font-medium text-slate-900">{detailTopic.relatedTasks}</dd>
-                  </div>
-                )}
                 {detailTopic.takenAt && (
                   <div>
                     <dt className="text-slate-500">Взята в работу</dt>
