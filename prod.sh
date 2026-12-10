@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 ENV_FILE="${ENV_FILE:-.env.prod}"
 PROJECT_NAME="${COMPOSE_PROJECT_NAME:-edulab-prod}"
-COMPOSE_ARGS=(-p "$PROJECT_NAME" --env-file "$ENV_FILE" -f docker-compose.yml -f docker-compose.prod.yml)
+COMPOSE_ARGS=(-p "$PROJECT_NAME" --env-file "$ENV_FILE" -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml)
 
 usage() {
   cat <<'EOF'
@@ -53,7 +53,7 @@ read_env_var() {
 validate_env() {
   if [ ! -f "$ENV_FILE" ]; then
     echo "Ошибка: файл $ENV_FILE не найден." >&2
-    echo "Создайте его перед запуском: cp .env.prod.example $ENV_FILE" >&2
+    echo "Создайте его перед запуском: cp deploy/env/.env.prod.example $ENV_FILE" >&2
     exit 1
   fi
 
@@ -64,8 +64,8 @@ validate_env() {
     exit 1
   fi
   caddyfile="$(read_env_var CADDYFILE Caddyfile)"
-  if [ ! -f "$caddyfile" ]; then
-    echo "Ошибка: файл Caddyfile '$caddyfile' не найден." >&2
+  if [ ! -f "deploy/caddy/$caddyfile" ]; then
+    echo "Ошибка: файл Caddyfile 'deploy/caddy/$caddyfile' не найден." >&2
     exit 1
   fi
 

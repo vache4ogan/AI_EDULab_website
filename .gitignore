@@ -10,9 +10,8 @@ coverage/
 
 # Environment files
 .env*
-!.env.example
-!.env.dev.example
-!.env.prod.example
+!deploy/env/.env.dev.example
+!deploy/env/.env.prod.example
 
 # OS & editor
 .DS_Store
