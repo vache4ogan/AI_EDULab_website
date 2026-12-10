@@ -234,3 +234,74 @@ func TestFacultyBatchGraduatesPartialFieldsAndEdit(t *testing.T) {
 		t.Fatalf("update graduate expected 200, got %d: %s", updRec.Code, updRec.Body.String())
 	}
 }
+
+func TestDeletePaperAndTask(t *testing.T) {
+	dataFile := filepath.Join(t.TempDir(), "portal-delete.json")
+	h, _ := newPortalTestHandler(t, dataFile)
+
+	// Create paper
+	paperRec := httptest.NewRecorder()
+	h.ServeHTTP(paperRec, httptest.NewRequest(http.MethodPost, "/api/faculty/papers",
+		bytes.NewReader([]byte(`{"title":"Статья на удаление","authors":"Иванов И.И."}`))))
+	if paperRec.Code != http.StatusCreated {
+		t.Fatalf("create paper expected 201, got %d", paperRec.Code)
+	}
+	var paperResp struct {
+		Item struct{ ID string `json:"id"` } `json:"item"`
+	}
+	if err := json.Unmarshal(paperRec.Body.Bytes(), &paperResp); err != nil {
+		t.Fatal(err)
+	}
+
+	// Delete paper -> 200, second delete -> 404
+	delPaper := httptest.NewRecorder()
+	h.ServeHTTP(delPaper, httptest.NewRequest(http.MethodDelete, "/api/faculty/papers/"+paperResp.Item.ID, nil))
+	if delPaper.Code != http.StatusOK {
+		t.Fatalf("delete paper expected 200, got %d: %s", delPaper.Code, delPaper.Body.String())
+	}
+	delPaperAgain := httptest.NewRecorder()
+	h.ServeHTTP(delPaperAgain, httptest.NewRequest(http.MethodDelete, "/api/faculty/papers/"+paperResp.Item.ID, nil))
+	if delPaperAgain.Code != http.StatusNotFound {
+		t.Fatalf("second delete paper expected 404, got %d", delPaperAgain.Code)
+	}
+
+	// Create task
+	taskRec := httptest.NewRecorder()
+	h.ServeHTTP(taskRec, httptest.NewRequest(http.MethodPost, "/api/faculty/tasks",
+		bytes.NewReader([]byte(`{"title":"Задача на удаление","description":"Подробное описание задачи для удаления","expectedResult":"Результат"}`))))
+	if taskRec.Code != http.StatusCreated {
+		t.Fatalf("create task expected 201, got %d", taskRec.Code)
+	}
+	var taskResp struct {
+		Item struct{ ID string `json:"id"` } `json:"item"`
+	}
+	if err := json.Unmarshal(taskRec.Body.Bytes(), &taskResp); err != nil {
+		t.Fatal(err)
+	}
+
+	// Delete task -> 200, second delete -> 404
+	delTask := httptest.NewRecorder()
+	h.ServeHTTP(delTask, httptest.NewRequest(http.MethodDelete, "/api/faculty/tasks/"+taskResp.Item.ID, nil))
+	if delTask.Code != http.StatusOK {
+		t.Fatalf("delete task expected 200, got %d: %s", delTask.Code, delTask.Body.String())
+	}
+	delTaskAgain := httptest.NewRecorder()
+	h.ServeHTTP(delTaskAgain, httptest.NewRequest(http.MethodDelete, "/api/faculty/tasks/"+taskResp.Item.ID, nil))
+	if delTaskAgain.Code != http.StatusNotFound {
+		t.Fatalf("second delete task expected 404, got %d", delTaskAgain.Code)
+	}
+
+	// Reload store from disk and verify neither exists
+	reloaded := storage.NewPortalStore(dataFile)
+	ws := reloaded.GetFacultyWorkspace()
+	for _, p := range ws.Papers {
+		if p.ID == paperResp.Item.ID {
+			t.Fatalf("deleted paper %s reappeared after reload", p.ID)
+		}
+	}
+	for _, tk := range ws.Tasks {
+		if tk.ID == taskResp.Item.ID {
+			t.Fatalf("deleted task %s reappeared after reload", tk.ID)
+		}
+	}
+}

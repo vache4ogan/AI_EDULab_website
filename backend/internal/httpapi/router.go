@@ -76,12 +76,14 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/faculty/workspace", s.handleGetFacultyWorkspace)
 	mux.HandleFunc("POST /api/faculty/papers", s.handleCreatePaper)
 	mux.HandleFunc("PUT /api/faculty/papers/{id}", s.handleUpdatePaper)
+	mux.HandleFunc("DELETE /api/faculty/papers/{id}", s.handleDeletePaper)
 	mux.HandleFunc("POST /api/faculty/graduates", s.handleCreateGraduates)
 	mux.HandleFunc("PUT /api/faculty/graduates/{id}", s.handleUpdateGraduate)
 	mux.HandleFunc("POST /api/faculty/directions", s.handleCreateDirection)
 	mux.HandleFunc("PUT /api/faculty/directions/{id}", s.handleUpdateDirection)
 	mux.HandleFunc("POST /api/faculty/tasks", s.handleCreateTask)
 	mux.HandleFunc("PUT /api/faculty/tasks/{id}", s.handleUpdateTask)
+	mux.HandleFunc("DELETE /api/faculty/tasks/{id}", s.handleDeleteTask)
 	return mux
 }
 

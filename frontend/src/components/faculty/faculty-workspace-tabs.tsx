@@ -309,6 +309,8 @@ export function PapersSection({
   const [editing, setEditing] = useState<PlannedPaper | null>(null);
   const [editForm, setEditForm] = useState<PaperFormState>(EMPTY_PAPER_FORM);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingEdit, setDeletingEdit] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
   const handleCreate = async (e: FormEvent) => {
@@ -369,6 +371,30 @@ export function PapersSection({
       setEditError("Ошибка сети при обновлении статьи.");
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteEdit = async () => {
+    if (!editing) return;
+    setDeletingEdit(true);
+    setEditError(null);
+    try {
+      const res = await fetch(`/api/faculty/papers/${encodeURIComponent(editing.id)}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setEditError(data?.error ?? "Не удалось удалить статью.");
+        return;
+      }
+      onChange(items.filter((p) => p.id !== editing.id));
+      setEditing(null);
+      setConfirmDelete(false);
+      toast.success("Статья удалена");
+    } catch {
+      setEditError("Ошибка сети при удалении статьи.");
+    } finally {
+      setDeletingEdit(false);
     }
   };
 
@@ -461,6 +487,7 @@ export function PapersSection({
                     setEditing(paper);
                     setEditForm(paperToForm(paper));
                     setEditError(null);
+                    setConfirmDelete(false);
                   }}
                 >
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -472,7 +499,15 @@ export function PapersSection({
         )}
       </div>
 
-      <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
+      <Dialog
+        open={Boolean(editing)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditing(null);
+            setConfirmDelete(false);
+          }
+        }}
+      >
         {editing && (
           <DialogContent className="max-w-2xl">
             <DialogHeader>
@@ -482,13 +517,61 @@ export function PapersSection({
             <form onSubmit={handleSaveEdit} className="mt-2 space-y-4">
               <PaperFormFields idPrefix="edit-paper" form={editForm} onChange={setEditForm} />
               {editError && <StatusBanner feedback={{ type: "error", message: editError }} />}
-              <DialogFooter className="border-t border-slate-100 pt-4">
-                <Button type="button" variant="outline" onClick={() => setEditing(null)}>
-                  Отмена
-                </Button>
-                <Button type="submit" disabled={savingEdit}>
-                  {savingEdit ? "Сохранение..." : "Сохранить изменения"}
-                </Button>
+              <DialogFooter className="flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 sm:justify-between">
+                <div>
+                  {confirmDelete ? (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="border-red-300 bg-red-600 text-white hover:bg-red-700 hover:text-white"
+                        disabled={deletingEdit || savingEdit}
+                        onClick={handleDeleteEdit}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {deletingEdit ? "Удаление..." : "Подтвердить удаление"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={deletingEdit}
+                        onClick={() => setConfirmDelete(false)}
+                      >
+                        Отмена
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                      disabled={savingEdit}
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Удалить статью
+                    </Button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={savingEdit || deletingEdit}
+                    onClick={() => {
+                      setEditing(null);
+                      setConfirmDelete(false);
+                    }}
+                  >
+                    Отмена
+                  </Button>
+                  <Button type="submit" disabled={savingEdit || deletingEdit}>
+                    {savingEdit ? "Сохранение..." : "Сохранить изменения"}
+                  </Button>
+                </div>
               </DialogFooter>
             </form>
           </DialogContent>
@@ -1464,6 +1547,8 @@ export function FacultyTasksSection({
   const [editing, setEditing] = useState<FacultyTask | null>(null);
   const [editForm, setEditForm] = useState<TaskFormState>(EMPTY_TASK_FORM);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingEdit, setDeletingEdit] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
   const handleCreate = async (e: FormEvent) => {
@@ -1527,6 +1612,30 @@ export function FacultyTasksSection({
       setEditError("Ошибка сети при обновлении задачи.");
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteEdit = async () => {
+    if (!editing) return;
+    setDeletingEdit(true);
+    setEditError(null);
+    try {
+      const res = await fetch(`/api/faculty/tasks/${encodeURIComponent(editing.id)}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setEditError(data?.error ?? "Не удалось удалить задачу.");
+        return;
+      }
+      onChange(items.filter((t) => t.id !== editing.id));
+      setEditing(null);
+      setConfirmDelete(false);
+      toast.success("Задача удалена");
+    } catch {
+      setEditError("Ошибка сети при удалении задачи.");
+    } finally {
+      setDeletingEdit(false);
     }
   };
 
@@ -1669,6 +1778,7 @@ export function FacultyTasksSection({
                     setEditing(task);
                     setEditForm(taskToForm(task));
                     setEditError(null);
+                    setConfirmDelete(false);
                   }}
                 >
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1680,7 +1790,15 @@ export function FacultyTasksSection({
         )}
       </div>
 
-      <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
+      <Dialog
+        open={Boolean(editing)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditing(null);
+            setConfirmDelete(false);
+          }
+        }}
+      >
         {editing && (
           <DialogContent className="max-w-2xl">
             <DialogHeader>
@@ -1690,13 +1808,61 @@ export function FacultyTasksSection({
             <form onSubmit={handleSaveEdit} className="mt-2 space-y-4">
               <TaskFormFields idPrefix="edit-task" form={editForm} onChange={setEditForm} />
               {editError && <StatusBanner feedback={{ type: "error", message: editError }} />}
-              <DialogFooter className="border-t border-slate-100 pt-4">
-                <Button type="button" variant="outline" onClick={() => setEditing(null)}>
-                  Отмена
-                </Button>
-                <Button type="submit" disabled={savingEdit}>
-                  {savingEdit ? "Сохранение..." : "Сохранить изменения"}
-                </Button>
+              <DialogFooter className="flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 sm:justify-between">
+                <div>
+                  {confirmDelete ? (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="border-red-300 bg-red-600 text-white hover:bg-red-700 hover:text-white"
+                        disabled={deletingEdit || savingEdit}
+                        onClick={handleDeleteEdit}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {deletingEdit ? "Удаление..." : "Подтвердить удаление"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={deletingEdit}
+                        onClick={() => setConfirmDelete(false)}
+                      >
+                        Отмена
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                      disabled={savingEdit}
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Удалить задачу
+                    </Button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={savingEdit || deletingEdit}
+                    onClick={() => {
+                      setEditing(null);
+                      setConfirmDelete(false);
+                    }}
+                  >
+                    Отмена
+                  </Button>
+                  <Button type="submit" disabled={savingEdit || deletingEdit}>
+                    {savingEdit ? "Сохранение..." : "Сохранить изменения"}
+                  </Button>
+                </div>
               </DialogFooter>
             </form>
           </DialogContent>
