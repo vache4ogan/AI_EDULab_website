@@ -1,0 +1,60 @@
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'deploy/apps-script/**'
+      - '.github/workflows/apps-script.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'deploy/apps-script/**'
+      - '.github/workflows/apps-script.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-script-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Apps Script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            deploy/apps-script/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm ci
+        working-directory: deploy/apps-script
+      - run: npm test && npm run build
+        working-directory: deploy/apps-script
+      - name: Configure Google credentials
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          test -n "$CLASPRC_JSON" || { echo 'Missing CLASPRC_JSON secret'; exit 1; }
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+      - name: Upload and update existing production deployment
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        working-directory: deploy/apps-script
+        run: |
+          npx clasp push --force
+          npx clasp update-deployment AKfycbxMzgAKpcJIqJSnZNq67wSQKiuHxAPxV-mn7r8gA99oCFhuZM2l6IU5Sp2j4cabjXjdbA --description "GitHub ${GITHUB_SHA}"
+      - name: Remove Google credentials
+        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: rm -f "$HOME/.clasprc.json"

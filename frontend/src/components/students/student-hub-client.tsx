@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -102,7 +101,7 @@ interface StudentHubClientProps {
 }
 
 export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClientProps) {
-  const router = useRouter();
+  const refreshing = useRef(false);
   const [tasksData, setTasksData] = useState<StudentTasksResponse>(initialTasks);
   const [topicsData, setTopicsData] = useState<StudentTopicsResponse>(initialTopics);
 
@@ -124,7 +123,9 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
     title: string;
   }>({ open: false, kind: "task", id: null, title: "" });
 
-  const refreshData = async () => {
+  const refreshData = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
     try {
       const [tasksRes, topicsRes] = await Promise.all([
         fetch("/api/students/tasks", { cache: "no-store" }),
@@ -136,11 +137,28 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
       if (topicsRes.ok) {
         setTopicsData((await topicsRes.json()) as StudentTopicsResponse);
       }
-      router.refresh();
     } catch {
-      // Keep current state if network briefly fails
+      return;
+    } finally {
+      refreshing.current = false;
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") void refreshData();
+    };
+    const interval = window.setInterval(refreshVisible, 5000);
+    window.addEventListener("focus", refreshVisible);
+    window.addEventListener("online", refreshVisible);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshVisible);
+      window.removeEventListener("online", refreshVisible);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
+  }, [refreshData]);
 
   const contours = useMemo(() => {
     const s = new Set<string>();

@@ -17,3 +17,5 @@ coverage/
 .DS_Store
 *.pem
 *.log
+deploy/apps-script/build/
+.clasprc.json
