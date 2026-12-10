@@ -38,6 +38,7 @@ interface ApplicationModalProps {
 
 interface SubmittedReceipt {
   id: string;
+  updated?: boolean;
   researchTitle?: string | null;
   labName?: string | null;
 }
@@ -60,6 +61,9 @@ export function ApplicationModal({
       preferredLabId: project?.labId ?? "",
       studentFullName: "",
       studentEmail: "",
+      studentTelegram: "",
+      educationProgram: "",
+      course: "",
       universityType: "innopolis",
       universityName: "",
       educationLevel: "bachelor",
@@ -83,6 +87,9 @@ export function ApplicationModal({
         preferredLabId: mode === "project" ? (project?.labId ?? "") : "",
         studentFullName: "",
         studentEmail: "",
+        studentTelegram: "",
+        educationProgram: "",
+        course: "",
         universityType: "innopolis",
         universityName: "",
         educationLevel: "bachelor",
@@ -131,10 +138,11 @@ export function ApplicationModal({
 
       setReceipt({
         id: data.application?.id ?? "APP",
+        updated: data.updated,
         researchTitle: data.application?.researchTitle,
         labName: data.application?.labName,
       });
-      toast.success("Заявка успешно отправлена!");
+      toast.success(data.updated ? "Заявка обновлена" : "Заявка отправлена");
     } catch {
       const message = "Сетевая ошибка при отправке заявки. Попробуйте снова.";
       setServerError(message);
@@ -165,7 +173,7 @@ export function ApplicationModal({
             className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-6 text-center"
           >
             <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-700" aria-hidden="true" />
-            <h3 className="mt-3 text-lg font-semibold text-slate-900">Заявка отправлена</h3>
+            <h3 className="mt-3 text-lg font-semibold text-slate-900">{receipt.updated ? "Заявка обновлена" : "Заявка отправлена"}</h3>
             <p className="mt-1.5 text-sm text-slate-600">
               Номер заявки:{" "}
               <span className="rounded bg-white px-2 py-0.5 font-mono font-semibold text-emerald-800 border border-emerald-200">
@@ -290,6 +298,29 @@ export function ApplicationModal({
                   ))}
                 </Select>
               </div>
+            </div>
+
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              {([
+                { name: "studentTelegram", label: "Контакт в Telegram", placeholder: "@username" },
+                { name: "educationProgram", label: "Программа обучения", placeholder: "Например, Software Engineering" },
+                { name: "course", label: "Курс", placeholder: "Например, 2" },
+              ] as const).map(({ name, label, placeholder }) => {
+                const error = form.formState.errors[name];
+                return (
+                  <div className="space-y-1.5" key={name}>
+                    <Label htmlFor={name}>{label} <span className="text-red-600">*</span></Label>
+                    <Input
+                      id={name}
+                      placeholder={placeholder}
+                      aria-invalid={Boolean(error)}
+                      aria-describedby={error ? `${name}-err` : undefined}
+                      {...form.register(name)}
+                    />
+                    {error && <p id={`${name}-err`} className="text-xs text-red-600">{error.message}</p>}
+                  </div>
+                );
+              })}
             </div>
 
             {universityType === "external" && (

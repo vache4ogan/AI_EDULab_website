@@ -16,8 +16,12 @@ type Config struct {
 	StorageProvider string
 	TrustProxy      bool
 
-	// Google Sheets OAuth 2.0 (no Service Account)
+	// Google Sheets credentials and sheet locations
 	SheetsWriteEnabled      bool
+	SheetsCredentialsFile   string
+	SheetsCredentialsJSON   string
+	SheetsTasksID           string
+	SheetsTopicsID          string
 	SheetsSpreadsheetID     string
 	SheetsResearchRange     string
 	SheetsApplicationsRange string
@@ -26,10 +30,10 @@ type Config struct {
 	OAuthRefreshToken       string
 
 	// Faculty auth (MVP password, replaceable with SSO)
-	FacultyPassword  string
-	SessionSecret    string
-	UsingDemoPass    bool
-	AuthConfigured   bool
+	FacultyPassword string
+	SessionSecret   string
+	UsingDemoPass   bool
+	AuthConfigured  bool
 
 	// Optional email webhook notifications
 	EmailNotifyEnabled bool
@@ -93,7 +97,11 @@ func Load() Config {
 		StorageProvider:         provider,
 		TrustProxy:              os.Getenv("TRUST_PROXY") == "true",
 		SheetsWriteEnabled:      os.Getenv("GOOGLE_SHEETS_WRITE_ENABLED") == "true",
-		SheetsSpreadsheetID:     strings.TrimSpace(os.Getenv("GOOGLE_SHEETS_SPREADSHEET_ID")),
+		SheetsSpreadsheetID:     envOr("GOOGLE_SHEETS_SPREADSHEET_ID", "19_DiAixeYfAsoc5nRAJp8AQODbQy1SSuXlZQ6gWjUzY"),
+		SheetsTasksID:           envOr("GOOGLE_SHEETS_TASKS_ID", "1eTFe53NC-STgInqcwla7KP_yRLW5aRmY0efvXzHilyM"),
+		SheetsTopicsID:          envOr("GOOGLE_SHEETS_TOPICS_ID", "1z99gQRmqWbrplrdJ-o7tymrwuLSFt25aDmLGDzwGZnA"),
+		SheetsCredentialsFile:   strings.TrimSpace(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")),
+		SheetsCredentialsJSON:   strings.TrimSpace(os.Getenv("GOOGLE_SERVICE_ACCOUNT_JSON")),
 		SheetsResearchRange:     researchRange,
 		SheetsApplicationsRange: appsRange,
 		OAuthClientID:           strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_ID")),
@@ -117,4 +125,15 @@ func (c Config) IsGoogleOAuthConfigured() bool {
 		c.OAuthClientID != "" &&
 		c.OAuthClientSecret != "" &&
 		c.OAuthRefreshToken != ""
+}
+
+func (c Config) HasSheetsServiceAccount() bool {
+	return c.SheetsCredentialsFile != "" || c.SheetsCredentialsJSON != ""
+}
+
+func envOr(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
 }

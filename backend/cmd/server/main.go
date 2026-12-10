@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"log"
 	"net/http"
 	"os"
@@ -19,12 +20,39 @@ import (
 )
 
 func main() {
+	initSheets := flag.Bool("init-sheets", false, "prepare the site tasks and student claims sheets")
+	flag.Parse()
 	cfg := config.Load()
 
 	demoRepo := storage.NewDemoRepository(cfg)
 	var repo storage.Repository = demoRepo
 	if cfg.StorageProvider == "google_sheets" {
-		repo = storage.NewGoogleSheetsRepository(cfg, demoRepo)
+		switch {
+		case cfg.HasSheetsServiceAccount():
+			sheets, err := storage.NewPortalSheetsRepository(cfg)
+			if err != nil {
+				log.Fatal(err)
+			}
+			if *initSheets {
+				ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+				err := sheets.InitSheets(ctx)
+				cancel()
+				if err != nil {
+					log.Fatal(err)
+				}
+				log.Print("Листы для задач и заявок готовы")
+				return
+			}
+			repo = sheets
+		case cfg.IsGoogleOAuthConfigured():
+			repo = storage.NewGoogleSheetsRepository(cfg, demoRepo)
+		default:
+			log.Fatal("Для STORAGE_PROVIDER=google_sheets укажите ключ сервисного аккаунта или GOOGLE_OAUTH_*")
+		}
+	}
+
+	if *initSheets {
+		log.Fatal("-init-sheets требует STORAGE_PROVIDER=google_sheets и ключ сервисного аккаунта")
 	}
 
 	authSvc := auth.New(cfg)

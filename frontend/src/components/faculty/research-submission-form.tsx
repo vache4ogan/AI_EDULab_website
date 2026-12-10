@@ -53,6 +53,7 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
       timeline: "",
       targetAudience: "both",
       isOpenForStudents: true,
+      takenInDevelopment: false,
       isPublic: true,
       status: "recruiting",
       customFields: {},
@@ -103,10 +104,11 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
       const createdItem = data.item as ResearchItem;
       onCreated(createdItem);
       setLastCreatedId(createdItem.id);
-      toast.success(`Запись ${createdItem.id} успешно добавлена`);
+      toast.success(`Запись ${createdItem.id} сохранена`);
       form.reset({
         ...form.getValues(),
         title: "",
+        takenInDevelopment: false,
         shortSummary: "",
         description: "",
         requiredHelp: "",
@@ -232,6 +234,17 @@ export function ResearchSubmissionForm({ onCreated }: ResearchSubmissionFormProp
                 </Select>
               </div>
             </div>
+            {selectedCategory === "student_task" && (
+              <div className="flex items-center gap-2">
+                <input
+                  id="takenInDevelopment"
+                  type="checkbox"
+                  className="size-4 accent-emerald-700"
+                  {...form.register("takenInDevelopment")}
+                />
+                <Label htmlFor="takenInDevelopment">Взяли в разработку</Label>
+              </div>
+            )}
           </fieldset>
 
           {/* Section 2: Supervisor */}

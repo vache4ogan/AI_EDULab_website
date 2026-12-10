@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -31,6 +32,21 @@ var (
 		"degreeLevel":          "text",
 		"fundingSource":        "text",
 		"externalMaterialsUrl": "url",
+		"taskComplexity":       "text",
+		"taskReuse":            "text",
+		"taskPortfolio":        "text",
+		"taskScope":            "text",
+		"paperStatus":          "text",
+		"paperSubmitted":       "text",
+		"paperPublication":     "text",
+		"paperAuthors":         "text",
+		"paperAuthorContact":   "text",
+		"paperFee":             "text",
+		"paperFeeAmount":       "text",
+		"graduateName":         "text",
+		"graduateTelegram":     "text",
+		"relatedTasks":         "text",
+		"specialtyCode":        "text",
 	}
 )
 
@@ -125,6 +141,7 @@ func (s *Server) handleListPublicResearch(w http.ResponseWriter, r *http.Request
 		OnlyOpen:  q.Get("onlyOpen") == "true",
 	})
 	if err != nil {
+		log.Printf("load catalog: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "Не удалось загрузить каталог исследований. Попробуйте позже.",
 		})
@@ -143,6 +160,9 @@ type applicationRequest struct {
 	PreferredLabID      *string `json:"preferredLabId"`
 	StudentFullName     string  `json:"studentFullName"`
 	StudentEmail        string  `json:"studentEmail"`
+	StudentTelegram     string  `json:"studentTelegram"`
+	EducationProgram    string  `json:"educationProgram"`
+	Course              string  `json:"course"`
 	UniversityType      string  `json:"universityType"`
 	UniversityName      string  `json:"universityName"`
 	EducationLevel      string  `json:"educationLevel"`
@@ -179,6 +199,13 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 
 	req.StudentFullName = strings.TrimSpace(req.StudentFullName)
 	req.StudentEmail = strings.TrimSpace(req.StudentEmail)
+	req.StudentTelegram = strings.TrimSpace(req.StudentTelegram)
+	req.EducationProgram = strings.TrimSpace(req.EducationProgram)
+	req.Course = strings.TrimSpace(req.Course)
+	if utf8.RuneCountInString(req.StudentTelegram) > 160 || utf8.RuneCountInString(req.EducationProgram) > 160 || utf8.RuneCountInString(req.Course) > 32 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Проверьте контакт в Telegram, программу и курс."})
+		return
+	}
 	req.UniversityName = strings.TrimSpace(req.UniversityName)
 	req.CurrentResearchInfo = strings.TrimSpace(req.CurrentResearchInfo)
 	req.Skills = strings.TrimSpace(req.Skills)
@@ -197,7 +224,7 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Укажите ваши ФИО (от 3 до 120 символов)."})
 		return
 	}
-	if _, err := mail.ParseAddress(req.StudentEmail); err != nil || len(req.StudentEmail) > 160 {
+	if address, err := mail.ParseAddress(req.StudentEmail); err != nil || address.Address != req.StudentEmail || len(req.StudentEmail) > 160 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Введите корректный адрес электронной почты."})
 		return
 	}
@@ -239,7 +266,8 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		motPrefix = motPrefix[:80]
 	}
 	dupKey := fmt.Sprintf("app:%s:%s:%s:%s", strings.ToLower(req.StudentEmail), req.ApplicationType, resKey, motPrefix)
-	if s.guard.IsDuplicate(dupKey) {
+	upsert := normalizedResearchID != nil && s.repo.StorageStatus().ServiceAccountConfigured
+	if !upsert && s.guard.IsDuplicate(dupKey) {
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"error": "Похожая заявка уже была отправлена менее минуты назад. Повторная отправка заблокирована.",
 		})
@@ -247,6 +275,7 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 	}
 
 	var supervisorContact string
+	var selectedResearch *domain.ResearchItem
 	if req.ApplicationType == "project" && normalizedResearchID != nil {
 		research, err := s.repo.GetResearchByID(r.Context(), *normalizedResearchID)
 		if err != nil {
@@ -266,6 +295,7 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		supervisorContact = research.SupervisorContact
+		selectedResearch = research
 	}
 
 	uniName := req.UniversityName
@@ -275,6 +305,10 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 
 	app, err := s.repo.CreateApplication(r.Context(), domain.CreateApplicationInput{
 		ApplicationType:     req.ApplicationType,
+		SelectedResearch:    selectedResearch,
+		StudentTelegram:     req.StudentTelegram,
+		EducationProgram:    req.EducationProgram,
+		Course:              req.Course,
 		ResearchID:          normalizedResearchID,
 		PreferredLabID:      req.PreferredLabID,
 		StudentFullName:     req.StudentFullName,
@@ -288,16 +322,26 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		Motivation:          req.Motivation,
 		Links:               req.Links,
 	})
+	if errors.Is(err, storage.ErrResearchUnavailable) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Выбранная запись больше недоступна для отклика."})
+		return
+	}
 	if err != nil {
+		log.Printf("save application: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось сохранить заявку. Попробуйте снова позже."})
 		return
 	}
 
-	s.guard.RecordSubmission(dupKey)
-	s.notifier.NotifyApplicationAsync(app, supervisorContact)
+	if !upsert {
+		s.guard.RecordSubmission(dupKey)
+	}
+	if !app.WasUpdated {
+		s.notifier.NotifyApplicationAsync(app, supervisorContact)
+	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"ok": true,
+		"ok":      true,
+		"updated": app.WasUpdated,
 		"application": map[string]any{
 			"id":            app.ID,
 			"status":        app.Status,
@@ -395,6 +439,7 @@ func (s *Server) handleListFacultyData(w http.ResponseWriter, r *http.Request) {
 }
 
 type createResearchRequest struct {
+	TakenInDevelopment bool              `json:"takenInDevelopment"`
 	LabID              string            `json:"labId"`
 	Category           string            `json:"category"`
 	Title              string            `json:"title"`
@@ -498,36 +543,41 @@ func (s *Server) handleCreateResearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dupKey := fmt.Sprintf("res:%s:%s:%s", req.LabID, strings.ToLower(req.SupervisorContact), strings.ToLower(req.Title))
-	if s.guard.IsDuplicate(dupKey) {
+	upsert := req.Category == "student_task" && s.repo.StorageStatus().ServiceAccountConfigured
+	if !upsert && s.guard.IsDuplicate(dupKey) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Идентичная запись уже была добавлена менее минуты назад."})
 		return
 	}
 
 	created, err := s.repo.CreateResearch(r.Context(), domain.CreateResearchInput{
-		LabID:             req.LabID,
-		Category:          req.Category,
-		Title:             req.Title,
-		ShortSummary:      req.ShortSummary,
-		Description:       req.Description,
-		ResearchDirection: req.ResearchDirection,
-		SupervisorName:    req.SupervisorName,
-		SupervisorRole:    req.SupervisorRole,
-		SupervisorContact: req.SupervisorContact,
-		RequiredHelp:      req.RequiredHelp,
-		RequiredSkills:    skills,
-		ExpectedOutcomes:  req.ExpectedOutcomes,
-		Timeline:          req.Timeline,
-		TargetAudience:    req.TargetAudience,
-		IsOpenForStudents: req.IsOpenForStudents,
-		IsPublic:          req.IsPublic,
-		Status:            req.Status,
-		CustomFields:      cleanedExtra,
+		TakenInDevelopment: req.TakenInDevelopment,
+		LabID:              req.LabID,
+		Category:           req.Category,
+		Title:              req.Title,
+		ShortSummary:       req.ShortSummary,
+		Description:        req.Description,
+		ResearchDirection:  req.ResearchDirection,
+		SupervisorName:     req.SupervisorName,
+		SupervisorRole:     req.SupervisorRole,
+		SupervisorContact:  req.SupervisorContact,
+		RequiredHelp:       req.RequiredHelp,
+		RequiredSkills:     skills,
+		ExpectedOutcomes:   req.ExpectedOutcomes,
+		Timeline:           req.Timeline,
+		TargetAudience:     req.TargetAudience,
+		IsOpenForStudents:  req.IsOpenForStudents,
+		IsPublic:           req.IsPublic,
+		Status:             req.Status,
+		CustomFields:       cleanedExtra,
 	})
 	if err != nil {
+		log.Printf("save faculty record: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось сохранить запись. Попробуйте снова позже."})
 		return
 	}
 
-	s.guard.RecordSubmission(dupKey)
+	if !upsert {
+		s.guard.RecordSubmission(dupKey)
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "item": created})
 }

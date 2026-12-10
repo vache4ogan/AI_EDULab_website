@@ -9,6 +9,8 @@ type Laboratory struct {
 }
 
 type ResearchItem struct {
+	SourceSheetID     int               `json:"-"`
+	SourceID          string            `json:"sourceId,omitempty"`
 	ID                string            `json:"id"`
 	LabID             string            `json:"labId"`
 	LabName           string            `json:"labName"`
@@ -35,6 +37,7 @@ type ResearchItem struct {
 
 // PublicResearchItem omits private internal fields such as supervisorContact.
 type PublicResearchItem struct {
+	SourceID          string            `json:"sourceId,omitempty"`
 	ID                string            `json:"id"`
 	LabID             string            `json:"labId"`
 	LabName           string            `json:"labName"`
@@ -57,8 +60,15 @@ type PublicResearchItem struct {
 }
 
 func (r ResearchItem) ToPublic() PublicResearchItem {
+	fields := make(map[string]string, len(r.CustomFields))
+	for key, value := range r.CustomFields {
+		if key != "paperAuthorContact" && key != "graduateTelegram" {
+			fields[key] = value
+		}
+	}
 	return PublicResearchItem{
 		ID:                r.ID,
+		SourceID:          r.SourceID,
 		LabID:             r.LabID,
 		LabName:           r.LabName,
 		Category:          r.Category,
@@ -76,32 +86,34 @@ func (r ResearchItem) ToPublic() PublicResearchItem {
 		IsOpenForStudents: r.IsOpenForStudents,
 		Status:            r.Status,
 		CreatedAt:         r.CreatedAt,
-		CustomFields:      r.CustomFields,
+		CustomFields:      fields,
 	}
 }
 
 type CreateResearchInput struct {
-	LabID             string            `json:"labId"`
-	Category          string            `json:"category"`
-	Title             string            `json:"title"`
-	ShortSummary      string            `json:"shortSummary"`
-	Description       string            `json:"description"`
-	ResearchDirection string            `json:"researchDirection"`
-	SupervisorName    string            `json:"supervisorName"`
-	SupervisorRole    string            `json:"supervisorRole"`
-	SupervisorContact string            `json:"supervisorContact"`
-	RequiredHelp      string            `json:"requiredHelp"`
-	RequiredSkills    []string          `json:"requiredSkills"`
-	ExpectedOutcomes  string            `json:"expectedOutcomes"`
-	Timeline          string            `json:"timeline"`
-	TargetAudience    string            `json:"targetAudience"`
-	IsOpenForStudents bool              `json:"isOpenForStudents"`
-	IsPublic          bool              `json:"isPublic"`
-	Status            string            `json:"status"`
-	CustomFields      map[string]string `json:"customFields,omitempty"`
+	TakenInDevelopment bool              `json:"takenInDevelopment"`
+	LabID              string            `json:"labId"`
+	Category           string            `json:"category"`
+	Title              string            `json:"title"`
+	ShortSummary       string            `json:"shortSummary"`
+	Description        string            `json:"description"`
+	ResearchDirection  string            `json:"researchDirection"`
+	SupervisorName     string            `json:"supervisorName"`
+	SupervisorRole     string            `json:"supervisorRole"`
+	SupervisorContact  string            `json:"supervisorContact"`
+	RequiredHelp       string            `json:"requiredHelp"`
+	RequiredSkills     []string          `json:"requiredSkills"`
+	ExpectedOutcomes   string            `json:"expectedOutcomes"`
+	Timeline           string            `json:"timeline"`
+	TargetAudience     string            `json:"targetAudience"`
+	IsOpenForStudents  bool              `json:"isOpenForStudents"`
+	IsPublic           bool              `json:"isPublic"`
+	Status             string            `json:"status"`
+	CustomFields       map[string]string `json:"customFields,omitempty"`
 }
 
 type StudentApplication struct {
+	WasUpdated          bool    `json:"-"`
 	ID                  string  `json:"id"`
 	ApplicationType     string  `json:"applicationType"`
 	ResearchID          *string `json:"researchId"`
@@ -111,6 +123,9 @@ type StudentApplication struct {
 	SupervisorName      *string `json:"supervisorName"`
 	StudentFullName     string  `json:"studentFullName"`
 	StudentEmail        string  `json:"studentEmail"`
+	StudentTelegram     string  `json:"studentTelegram"`
+	EducationProgram    string  `json:"educationProgram"`
+	Course              string  `json:"course"`
 	UniversityType      string  `json:"universityType"`
 	UniversityName      string  `json:"universityName"`
 	EducationLevel      string  `json:"educationLevel"`
@@ -124,19 +139,23 @@ type StudentApplication struct {
 }
 
 type CreateApplicationInput struct {
-	ApplicationType     string  `json:"applicationType"`
-	ResearchID          *string `json:"researchId"`
-	PreferredLabID      *string `json:"preferredLabId"`
-	StudentFullName     string  `json:"studentFullName"`
-	StudentEmail        string  `json:"studentEmail"`
-	UniversityType      string  `json:"universityType"`
-	UniversityName      string  `json:"universityName"`
-	EducationLevel      string  `json:"educationLevel"`
-	StudentTrack        string  `json:"studentTrack"`
-	CurrentResearchInfo string  `json:"currentResearchInfo"`
-	Skills              string  `json:"skills"`
-	Motivation          string  `json:"motivation"`
-	Links               string  `json:"links"`
+	SelectedResearch    *ResearchItem `json:"-"`
+	ApplicationType     string        `json:"applicationType"`
+	ResearchID          *string       `json:"researchId"`
+	PreferredLabID      *string       `json:"preferredLabId"`
+	StudentFullName     string        `json:"studentFullName"`
+	StudentEmail        string        `json:"studentEmail"`
+	StudentTelegram     string        `json:"studentTelegram"`
+	EducationProgram    string        `json:"educationProgram"`
+	Course              string        `json:"course"`
+	UniversityType      string        `json:"universityType"`
+	UniversityName      string        `json:"universityName"`
+	EducationLevel      string        `json:"educationLevel"`
+	StudentTrack        string        `json:"studentTrack"`
+	CurrentResearchInfo string        `json:"currentResearchInfo"`
+	Skills              string        `json:"skills"`
+	Motivation          string        `json:"motivation"`
+	Links               string        `json:"links"`
 }
 
 type ResearchFilters struct {
@@ -149,8 +168,9 @@ type ResearchFilters struct {
 }
 
 type StorageStatus struct {
-	Mode                  string `json:"mode"`
-	WriteEnabled          bool   `json:"writeEnabled"`
-	SpreadsheetConfigured bool   `json:"spreadsheetConfigured"`
-	OAuthConfigured       bool   `json:"oauthConfigured"`
+	Mode                     string `json:"mode"`
+	WriteEnabled             bool   `json:"writeEnabled"`
+	SpreadsheetConfigured    bool   `json:"spreadsheetConfigured"`
+	OAuthConfigured          bool   `json:"oauthConfigured"`
+	ServiceAccountConfigured bool   `json:"serviceAccountConfigured"`
 }

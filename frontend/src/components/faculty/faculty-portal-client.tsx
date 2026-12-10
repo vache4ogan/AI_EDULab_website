@@ -82,7 +82,7 @@ export function FacultyPortalClient({
   };
 
   const handleCreated = (newItem: ResearchItem) => {
-    setResearchItems((prev) => [newItem, ...prev]);
+    setResearchItems((prev) => [newItem, ...prev.filter((item) => item.id !== newItem.id)]);
     router.refresh();
   };
 
@@ -425,6 +425,16 @@ export function FacultyPortalClient({
                     </button>
                   </dd>
                 </div>
+                {([
+                  ["Контакт в Telegram", selectedApplication.studentTelegram],
+                  ["Программа обучения", selectedApplication.educationProgram],
+                  ["Курс", selectedApplication.course],
+                ] as const).map(([label, value]) => value && (
+                  <div key={label}>
+                    <dt className="text-xs text-slate-500">{label}</dt>
+                    <dd className="mt-0.5 text-slate-900">{value}</dd>
+                  </div>
+                ))}
                 {selectedApplication.links && (
                   <div>
                     <dt className="text-xs text-slate-500">Ссылки</dt>
