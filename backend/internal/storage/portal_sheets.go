@@ -114,7 +114,7 @@ func (r *PortalSheetsRepository) graduates() sheetRef {
 }
 
 func (r *PortalSheetsRepository) claims() sheetRef {
-	return sheetRef{r.cfg.SheetsSpreadsheetID, 1604856510, "Направления исследований"}
+	return sheetRef{r.cfg.SheetsSpreadsheetID, 1604856510, "Запросы задач"}
 }
 
 func (r *PortalSheetsRepository) requireWrites() error {
