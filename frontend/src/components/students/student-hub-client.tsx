@@ -346,12 +346,10 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                             </Badge>
                           )}
                         </div>
-                        {task.supervisorName && (
-                          <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
-                            <User className="h-3 w-3 text-slate-400" aria-hidden="true" />
-                            {task.supervisorName}
-                          </span>
-                        )}
+                        <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
+                          <User className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                          {task.supervisorName || "Преподаватель не указан"}
+                        </span>
                       </button>
 
                       <div className="flex shrink-0 items-center gap-2">

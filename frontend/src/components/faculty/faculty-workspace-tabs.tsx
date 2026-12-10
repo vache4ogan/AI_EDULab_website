@@ -712,13 +712,13 @@ export function FacultyTaskForm() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="task-sup">Преподаватель / куратор</Label>
+          <Label htmlFor="task-sup">ФИО преподавателя</Label>
           <Input
             id="task-sup"
             maxLength={160}
             value={form.supervisorName}
             onChange={(e) => setForm({ ...form, supervisorName: e.target.value })}
-            placeholder="ФИО"
+            placeholder="Иванов Иван Иванович"
           />
         </div>
 
