@@ -43,7 +43,7 @@
 
 ## Production-запуск (prod)
 
-1. Создайте файл `.env.prod` из шаблона и укажите `SITE_ADDRESS` (домен сервера для автоматического HTTPS или `:443` + `CADDY_TLS_DIRECTIVE=tls internal` для внутренней сети):
+1. Создайте файл `.env.prod` из шаблона и укажите `SITE_ADDRESS` (домен сервера для автоматического HTTPS или `:443` + `CADDYFILE=Caddyfile.internal` для внутренней сети):
 
 ```bash
 cp .env.prod.example .env.prod

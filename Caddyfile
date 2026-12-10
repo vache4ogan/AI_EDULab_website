@@ -1,6 +1,4 @@
 {$SITE_ADDRESS} {
-	{$CADDY_TLS_DIRECTIVE}
-
 	encode zstd gzip
 
 	header {

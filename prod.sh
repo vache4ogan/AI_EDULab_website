@@ -39,6 +39,10 @@ read_env_var() {
   local fallback="${2:-}"
   local val
   val="$(grep -E "^${key}=" "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true)"
+  val="${val%\"}"
+  val="${val#\"}"
+  val="${val%\'}"
+  val="${val#\'}"
   if [ -n "$val" ]; then
     printf '%s' "$val"
   else
@@ -53,10 +57,15 @@ validate_env() {
     exit 1
   fi
 
-  local site_addr storage_provider sheet_id sa_email sa_key oauth_id oauth_secret oauth_refresh
+  local site_addr caddyfile storage_provider sheet_id sa_email sa_key oauth_id oauth_secret oauth_refresh
   site_addr="$(read_env_var SITE_ADDRESS)"
   if [ -z "$site_addr" ]; then
     echo "Ошибка: в $ENV_FILE не задана переменная SITE_ADDRESS." >&2
+    exit 1
+  fi
+  caddyfile="$(read_env_var CADDYFILE Caddyfile)"
+  if [ ! -f "$caddyfile" ]; then
+    echo "Ошибка: файл Caddyfile '$caddyfile' не найден." >&2
     exit 1
   fi
 

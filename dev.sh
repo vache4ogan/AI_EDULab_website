@@ -50,6 +50,10 @@ read_env_var() {
   local fallback="$2"
   local val
   val="$(grep -E "^${key}=" "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true)"
+  val="${val%\"}"
+  val="${val#\"}"
+  val="${val%\'}"
+  val="${val#\'}"
   if [ -n "$val" ]; then
     printf '%s' "$val"
   else
