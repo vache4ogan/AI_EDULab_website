@@ -27,7 +27,7 @@ export default function HomePage() {
                   Студентам
                 </h2>
                 <CardDescription>
-                  Открытые задачи («Делать») и исследовательские темы («Исследовать»).
+                  Открытые задачи и исследовательские темы.
                 </CardDescription>
               </CardHeader>
               <CardContent>
