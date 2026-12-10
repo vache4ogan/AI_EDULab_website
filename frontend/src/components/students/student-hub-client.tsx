@@ -32,6 +32,7 @@ import {
   StudentTasksResponse,
   StudentTopicsResponse,
 } from "@/lib/types/portal";
+import { buildFacultyDirectory, normalizeSearch } from "@/lib/catalog/faculty-directory";
 import { cn, formatRuDate } from "@/lib/utils";
 
 type StatusFilter = "all" | "free" | "taken";
@@ -95,57 +96,6 @@ function BacklogRow({ title, description, group, supervisor, status, onDetails, 
   );
 }
 
-function filterTaskList(
-  items: PublicStudentTask[],
-  search: string,
-  contour: string,
-  supervisor: string,
-): PublicStudentTask[] {
-  const q = search.trim().toLowerCase();
-  return items.filter((item) => {
-    if (contour !== "all" && item.contour !== contour) return false;
-    if (supervisor !== "all" && item.supervisorName !== supervisor) return false;
-    if (!q) return true;
-    return [
-      item.externalId ?? "",
-      item.title,
-      item.description,
-      item.expectedResult,
-      item.contour,
-      item.supervisorName,
-      item.additionalInfo,
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(q);
-  });
-}
-
-function filterTopicList(
-  items: PublicStudentTopic[],
-  search: string,
-  direction: string,
-  supervisor: string,
-): PublicStudentTopic[] {
-  const q = search.trim().toLowerCase();
-  return items.filter((item) => {
-    if (direction !== "all" && item.direction !== direction) return false;
-    if (supervisor !== "all" && !item.potentialSupervisors.includes(supervisor)) return false;
-    if (!q) return true;
-    return [
-      item.externalId ?? "",
-      item.title,
-      item.direction,
-      item.potentialSupervisors,
-      item.specialtyCode,
-      item.description,
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(q);
-  });
-}
-
 interface StudentHubClientProps {
   initialTasks: StudentTasksResponse;
   initialTopics: StudentTopicsResponse;
@@ -156,14 +106,12 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
   const [tasksData, setTasksData] = useState<StudentTasksResponse>(initialTasks);
   const [topicsData, setTopicsData] = useState<StudentTopicsResponse>(initialTopics);
 
-  const [taskSearch, setTaskSearch] = useState("");
+  const [search, setSearch] = useState("");
+  const [facultyId, setFacultyId] = useState("");
   const [taskContour, setTaskContour] = useState("all");
-  const [taskSupervisor, setTaskSupervisor] = useState("all");
   const [taskStatusFilter, setTaskStatusFilter] = useState<StatusFilter>("all");
 
-  const [topicSearch, setTopicSearch] = useState("");
   const [topicDirection, setTopicDirection] = useState("all");
-  const [topicSupervisor, setTopicSupervisor] = useState("all");
   const [topicStatusFilter, setTopicStatusFilter] = useState<StatusFilter>("all");
 
   const [detailTask, setDetailTask] = useState<PublicStudentTask | null>(null);
@@ -202,14 +150,6 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
     return Array.from(s).sort((a, b) => a.localeCompare(b, "ru"));
   }, [tasksData]);
 
-  const taskSupervisors = useMemo(() => {
-    const s = new Set<string>();
-    [...tasksData.free, ...tasksData.taken].forEach((t) => {
-      if (t.supervisorName) s.add(t.supervisorName);
-    });
-    return Array.from(s).sort((a, b) => a.localeCompare(b, "ru"));
-  }, [tasksData]);
-
   const directions = useMemo(() => {
     const s = new Set<string>();
     [...topicsData.free, ...topicsData.taken].forEach((t) => {
@@ -218,42 +158,42 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
     return Array.from(s).sort((a, b) => a.localeCompare(b, "ru"));
   }, [topicsData]);
 
-  const topicSupervisors = useMemo(() => {
-    const s = new Set<string>();
-    [...topicsData.free, ...topicsData.taken].forEach((t) => {
-      if (t.potentialSupervisors) s.add(t.potentialSupervisors);
-    });
-    return Array.from(s).sort((a, b) => a.localeCompare(b, "ru"));
-  }, [topicsData]);
+  const faculty = useMemo(() => buildFacultyDirectory([
+    ...[...tasksData.free, ...tasksData.taken].map((task) => task.supervisorName),
+    ...[...topicsData.free, ...topicsData.taken].map((topic) => topic.potentialSupervisors),
+  ]), [tasksData, topicsData]);
 
-  const freeTasks = useMemo(
-    () => filterTaskList(tasksData.free, taskSearch, taskContour, taskSupervisor),
-    [tasksData.free, taskSearch, taskContour, taskSupervisor],
-  );
-  const takenTasks = useMemo(
-    () => filterTaskList(tasksData.taken, taskSearch, taskContour, taskSupervisor),
-    [tasksData.taken, taskSearch, taskContour, taskSupervisor],
-  );
-  const freeTopics = useMemo(
-    () => filterTopicList(topicsData.free, topicSearch, topicDirection, topicSupervisor),
-    [topicsData.free, topicSearch, topicDirection, topicSupervisor],
-  );
-  const takenTopics = useMemo(
-    () => filterTopicList(topicsData.taken, topicSearch, topicDirection, topicSupervisor),
-    [topicsData.taken, topicSearch, topicDirection, topicSupervisor],
-  );
+  const selectedFaculty = faculty.members.some((member) => member.id === facultyId) ? facultyId : "";
+  const query = normalizeSearch(search).split(" ").filter(Boolean);
+  const matches = (reference: string, fields: (string | undefined)[]) => {
+    const members = faculty.forReference(reference);
+    if (selectedFaculty && !members.some((member) => member.id === selectedFaculty)) return false;
+    if (!query.length) return true;
+    const text = normalizeSearch([reference, ...members.flatMap((member) => member.aliases), ...fields].join(" "));
+    return query.every((word) => text.includes(word));
+  };
+  const taskMatches = (task: PublicStudentTask) =>
+    (taskContour === "all" || task.contour === taskContour) &&
+    matches(task.supervisorName, [
+      task.externalId, task.title, task.description, task.expectedResult, task.contour, task.additionalInfo,
+    ]);
+  const topicMatches = (topic: PublicStudentTopic) =>
+    (topicDirection === "all" || topic.direction === topicDirection) &&
+    matches(topic.potentialSupervisors, [
+      topic.externalId, topic.title, topic.description, topic.direction, topic.specialtyCode, topic.expectedResult, topic.relatedTasks,
+    ]);
+  const freeTasks = tasksData.free.filter(taskMatches);
+  const takenTasks = tasksData.taken.filter(taskMatches);
+  const freeTopics = topicsData.free.filter(topicMatches);
+  const takenTopics = topicsData.taken.filter(topicMatches);
 
-  const hasTaskFilters =
-    Boolean(taskSearch.trim()) ||
-    taskContour !== "all" ||
-    taskSupervisor !== "all" ||
-    taskStatusFilter !== "all";
+  const visibleTaskCount = (taskStatusFilter === "taken" ? 0 : freeTasks.length) +
+    (taskStatusFilter === "free" ? 0 : takenTasks.length);
+  const visibleTopicCount = (topicStatusFilter === "taken" ? 0 : freeTopics.length) +
+    (topicStatusFilter === "free" ? 0 : takenTopics.length);
 
-  const hasTopicFilters =
-    Boolean(topicSearch.trim()) ||
-    topicDirection !== "all" ||
-    topicSupervisor !== "all" ||
-    topicStatusFilter !== "all";
+  const hasTaskFilters = Boolean(search.trim() || selectedFaculty) || taskContour !== "all" || taskStatusFilter !== "all";
+  const hasTopicFilters = Boolean(search.trim() || selectedFaculty) || topicDirection !== "all" || topicStatusFilter !== "all";
 
   const openClaim = (kind: "task" | "topic", id: string, title: string) => {
     setDetailTask(null);
@@ -272,7 +212,25 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
         </p>
       </header>
 
-      <Tabs defaultValue="do" className="mt-5 sm:mt-7">
+      <search aria-label="Поиск по задачам и темам" className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:mt-7 sm:grid-cols-[minmax(0,1fr)_minmax(14rem,1fr)] md:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
+        <div className="relative">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            aria-label="Поиск задач, тем и преподавателей"
+            placeholder="Задача, тема или имя преподавателя"
+            className="pl-9"
+          />
+        </div>
+        <Select aria-label="Преподаватель" value={selectedFaculty} onChange={(event) => setFacultyId(event.target.value)}>
+          <option value="">Все преподаватели</option>
+          {faculty.members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+        </Select>
+      </search>
+
+      <Tabs defaultValue="do" className="mt-4">
         <TabsList
           aria-label="Варианты участия"
           className="grid h-auto w-full grid-cols-2 gap-1 rounded-2xl border-slate-200 bg-slate-100/75 sm:w-fit"
@@ -281,36 +239,22 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
             <Hammer className="hidden size-4 sm:block" aria-hidden="true" />
             Делать
             <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs tabular-nums text-emerald-800">
-              <span className="sr-only">Доступно </span>{tasksData.free.length}<span className="sr-only"> задач</span>
+              <span className="sr-only">Найдено </span>{visibleTaskCount}<span className="sr-only"> задач</span>
             </span>
           </TabsTrigger>
           <TabsTrigger value="research" className="min-h-11 min-w-0 gap-1.5 rounded-xl px-2 text-sm sm:gap-2 sm:px-4">
             <FlaskConical className="hidden size-4 sm:block" aria-hidden="true" />
             Исследовать
             <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs tabular-nums text-emerald-800">
-              <span className="sr-only">Доступно </span>{topicsData.free.length}<span className="sr-only"> тем</span>
+              <span className="sr-only">Найдено </span>{visibleTopicCount}<span className="sr-only"> тем</span>
             </span>
           </TabsTrigger>
         </TabsList>
 
         {/* ================= Вкладка «Делать» ================= */}
-        <TabsContent value="do" className="mt-5 space-y-6">
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
-              <div className="relative col-span-2 sm:col-span-3 lg:col-span-1">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                />
-                <Input
-                  type="search"
-                  value={taskSearch}
-                  onChange={(e) => setTaskSearch(e.target.value)}
-                  aria-label="Поиск задач"
-                  placeholder="Задача или преподаватель"
-                  className="pl-9"
-                />
-              </div>
+        <TabsContent value="do" className="mt-4 space-y-6">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 sm:max-w-lg">
               <div className="min-w-0">
                 <Select
                   aria-label="Тип / контур"
@@ -337,20 +281,6 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                   <option value="taken">Занятые</option>
                 </Select>
               </div>
-              <div className="col-span-2 min-w-0 sm:col-span-1">
-                <Select
-                  aria-label="Преподаватель"
-                  value={taskSupervisor}
-                  onChange={(e) => setTaskSupervisor(e.target.value)}
-                >
-                  <option value="all">Все преподаватели</option>
-                  {taskSupervisors.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </Select>
-              </div>
             </div>
 
             {hasTaskFilters && (
@@ -362,9 +292,9 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                 <button
                   type="button"
                   onClick={() => {
-                    setTaskSearch("");
+                    setSearch("");
                     setTaskContour("all");
-                    setTaskSupervisor("all");
+                    setFacultyId("");
                     setTaskStatusFilter("all");
                   }}
                   className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline cursor-pointer"
@@ -438,23 +368,9 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
         </TabsContent>
 
         {/* ================= Вкладка «Исследовать» ================= */}
-        <TabsContent value="research" className="mt-5 space-y-6">
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
-              <div className="relative col-span-2 sm:col-span-3 lg:col-span-1">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                />
-                <Input
-                  type="search"
-                  value={topicSearch}
-                  onChange={(e) => setTopicSearch(e.target.value)}
-                  aria-label="Поиск тем"
-                  placeholder="Тема, направление или руководитель"
-                  className="pl-9"
-                />
-              </div>
+        <TabsContent value="research" className="mt-4 space-y-6">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 sm:max-w-lg">
               <div className="min-w-0">
                 <Select
                   aria-label="Направление"
@@ -481,20 +397,6 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                   <option value="taken">Занятые</option>
                 </Select>
               </div>
-              <div className="col-span-2 min-w-0 sm:col-span-1">
-                <Select
-                  aria-label="Руководитель"
-                  value={topicSupervisor}
-                  onChange={(e) => setTopicSupervisor(e.target.value)}
-                >
-                  <option value="all">Все руководители</option>
-                  {topicSupervisors.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </Select>
-              </div>
             </div>
 
             {hasTopicFilters && (
@@ -506,9 +408,9 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                 <button
                   type="button"
                   onClick={() => {
-                    setTopicSearch("");
+                    setSearch("");
                     setTopicDirection("all");
-                    setTopicSupervisor("all");
+                    setFacultyId("");
                     setTopicStatusFilter("all");
                   }}
                   className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline cursor-pointer"
