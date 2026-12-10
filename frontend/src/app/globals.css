@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fafbfd;
+  --background: #f8faf8;
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -31,8 +31,10 @@
   --font-mono: "JetBrains Mono Variable";
 }
 
-html {
-  scroll-behavior: smooth;
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {

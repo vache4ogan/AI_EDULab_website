@@ -10,7 +10,6 @@ import {
   Lock,
   RotateCcw,
   Search,
-  Sparkles,
   User,
 } from "lucide-react";
 import { ClaimModal } from "@/components/students/claim-modal";
@@ -33,59 +32,68 @@ import {
   StudentTasksResponse,
   StudentTopicsResponse,
 } from "@/lib/types/portal";
-import { formatRuDate } from "@/lib/utils";
+import { buildFacultyDirectory, normalizeSearch } from "@/lib/catalog/faculty-directory";
+import { cn, formatRuDate } from "@/lib/utils";
 
 type StatusFilter = "all" | "free" | "taken";
 
-function filterTaskList(
-  items: PublicStudentTask[],
-  search: string,
-  contour: string,
-  supervisor: string,
-): PublicStudentTask[] {
-  const q = search.trim().toLowerCase();
-  return items.filter((item) => {
-    if (contour !== "all" && item.contour !== contour) return false;
-    if (supervisor !== "all" && item.supervisorName !== supervisor) return false;
-    if (!q) return true;
-    return [
-      item.externalId ?? "",
-      item.title,
-      item.description,
-      item.expectedResult,
-      item.contour,
-      item.supervisorName,
-      item.additionalInfo,
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(q);
-  });
+interface BacklogRowProps {
+  title: string;
+  description: string;
+  group: string;
+  supervisor: string;
+  status: "free" | "taken";
+  onDetails: () => void;
+  onClaim?: () => void;
 }
 
-function filterTopicList(
-  items: PublicStudentTopic[],
-  search: string,
-  direction: string,
-  supervisor: string,
-): PublicStudentTopic[] {
-  const q = search.trim().toLowerCase();
-  return items.filter((item) => {
-    if (direction !== "all" && item.direction !== direction) return false;
-    if (supervisor !== "all" && !item.potentialSupervisors.includes(supervisor)) return false;
-    if (!q) return true;
-    return [
-      item.externalId ?? "",
-      item.title,
-      item.direction,
-      item.potentialSupervisors,
-      item.specialtyCode,
-      item.description,
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(q);
-  });
+function BacklogRow({ title, description, group, supervisor, status, onDetails, onClaim }: BacklogRowProps) {
+  return (
+    <article
+      className={cn(
+        "grid gap-4 rounded-2xl border border-slate-200 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6 sm:px-5",
+        status === "free" ? "bg-white shadow-xs" : "bg-slate-50/75",
+      )}
+    >
+      <div className="min-w-0">
+        <h3 className="wrap-break-word text-base font-semibold leading-snug text-slate-900">{title}</h3>
+        {description && status === "free" && (
+          <p className="mt-1 line-clamp-1 text-sm text-slate-600">{description}</p>
+        )}
+        {(group || supervisor || status === "taken") && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {status === "taken" && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <Lock className="size-3.5" aria-hidden="true" />
+                Занято
+              </span>
+            )}
+            {group && (
+              <Badge variant="outline" className="max-w-full whitespace-normal wrap-break-word bg-white">
+                {group}
+              </Badge>
+            )}
+            {supervisor && (
+              <span className="inline-flex max-w-full items-center gap-1.5 text-xs text-slate-600">
+                <User className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="wrap-break-word">{supervisor}</span>
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" className="min-h-11 sm:min-h-10" onClick={onDetails}>
+          Подробнее <span className="sr-only">о записи «{title}»</span>
+        </Button>
+        {onClaim && (
+          <Button className="min-h-11 sm:min-h-10" onClick={onClaim}>
+            Забрать!
+          </Button>
+        )}
+      </div>
+    </article>
+  );
 }
 
 interface StudentHubClientProps {
@@ -98,14 +106,12 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
   const [tasksData, setTasksData] = useState<StudentTasksResponse>(initialTasks);
   const [topicsData, setTopicsData] = useState<StudentTopicsResponse>(initialTopics);
 
-  const [taskSearch, setTaskSearch] = useState("");
+  const [search, setSearch] = useState("");
+  const [facultyId, setFacultyId] = useState("");
   const [taskContour, setTaskContour] = useState("all");
-  const [taskSupervisor, setTaskSupervisor] = useState("all");
   const [taskStatusFilter, setTaskStatusFilter] = useState<StatusFilter>("all");
 
-  const [topicSearch, setTopicSearch] = useState("");
   const [topicDirection, setTopicDirection] = useState("all");
-  const [topicSupervisor, setTopicSupervisor] = useState("all");
   const [topicStatusFilter, setTopicStatusFilter] = useState<StatusFilter>("all");
 
   const [detailTask, setDetailTask] = useState<PublicStudentTask | null>(null);
@@ -144,14 +150,6 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
     return Array.from(s).sort((a, b) => a.localeCompare(b, "ru"));
   }, [tasksData]);
 
-  const taskSupervisors = useMemo(() => {
-    const s = new Set<string>();
-    [...tasksData.free, ...tasksData.taken].forEach((t) => {
-      if (t.supervisorName) s.add(t.supervisorName);
-    });
-    return Array.from(s).sort((a, b) => a.localeCompare(b, "ru"));
-  }, [tasksData]);
-
   const directions = useMemo(() => {
     const s = new Set<string>();
     [...topicsData.free, ...topicsData.taken].forEach((t) => {
@@ -160,42 +158,42 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
     return Array.from(s).sort((a, b) => a.localeCompare(b, "ru"));
   }, [topicsData]);
 
-  const topicSupervisors = useMemo(() => {
-    const s = new Set<string>();
-    [...topicsData.free, ...topicsData.taken].forEach((t) => {
-      if (t.potentialSupervisors) s.add(t.potentialSupervisors);
-    });
-    return Array.from(s).sort((a, b) => a.localeCompare(b, "ru"));
-  }, [topicsData]);
+  const faculty = useMemo(() => buildFacultyDirectory([
+    ...[...tasksData.free, ...tasksData.taken].map((task) => task.supervisorName),
+    ...[...topicsData.free, ...topicsData.taken].map((topic) => topic.potentialSupervisors),
+  ]), [tasksData, topicsData]);
 
-  const freeTasks = useMemo(
-    () => filterTaskList(tasksData.free, taskSearch, taskContour, taskSupervisor),
-    [tasksData.free, taskSearch, taskContour, taskSupervisor],
-  );
-  const takenTasks = useMemo(
-    () => filterTaskList(tasksData.taken, taskSearch, taskContour, taskSupervisor),
-    [tasksData.taken, taskSearch, taskContour, taskSupervisor],
-  );
-  const freeTopics = useMemo(
-    () => filterTopicList(topicsData.free, topicSearch, topicDirection, topicSupervisor),
-    [topicsData.free, topicSearch, topicDirection, topicSupervisor],
-  );
-  const takenTopics = useMemo(
-    () => filterTopicList(topicsData.taken, topicSearch, topicDirection, topicSupervisor),
-    [topicsData.taken, topicSearch, topicDirection, topicSupervisor],
-  );
+  const selectedFaculty = faculty.members.some((member) => member.id === facultyId) ? facultyId : "";
+  const query = normalizeSearch(search).split(" ").filter(Boolean);
+  const matches = (reference: string, fields: (string | undefined)[]) => {
+    const members = faculty.forReference(reference);
+    if (selectedFaculty && !members.some((member) => member.id === selectedFaculty)) return false;
+    if (!query.length) return true;
+    const text = normalizeSearch([reference, ...members.flatMap((member) => member.aliases), ...fields].join(" "));
+    return query.every((word) => text.includes(word));
+  };
+  const taskMatches = (task: PublicStudentTask) =>
+    (taskContour === "all" || task.contour === taskContour) &&
+    matches(task.supervisorName, [
+      task.externalId, task.title, task.description, task.expectedResult, task.contour, task.additionalInfo,
+    ]);
+  const topicMatches = (topic: PublicStudentTopic) =>
+    (topicDirection === "all" || topic.direction === topicDirection) &&
+    matches(topic.potentialSupervisors, [
+      topic.externalId, topic.title, topic.description, topic.direction, topic.specialtyCode, topic.expectedResult, topic.relatedTasks,
+    ]);
+  const freeTasks = tasksData.free.filter(taskMatches);
+  const takenTasks = tasksData.taken.filter(taskMatches);
+  const freeTopics = topicsData.free.filter(topicMatches);
+  const takenTopics = topicsData.taken.filter(topicMatches);
 
-  const hasTaskFilters =
-    Boolean(taskSearch.trim()) ||
-    taskContour !== "all" ||
-    taskSupervisor !== "all" ||
-    taskStatusFilter !== "all";
+  const visibleTaskCount = (taskStatusFilter === "taken" ? 0 : freeTasks.length) +
+    (taskStatusFilter === "free" ? 0 : takenTasks.length);
+  const visibleTopicCount = (topicStatusFilter === "taken" ? 0 : freeTopics.length) +
+    (topicStatusFilter === "free" ? 0 : takenTopics.length);
 
-  const hasTopicFilters =
-    Boolean(topicSearch.trim()) ||
-    topicDirection !== "all" ||
-    topicSupervisor !== "all" ||
-    topicStatusFilter !== "all";
+  const hasTaskFilters = Boolean(search.trim() || selectedFaculty) || taskContour !== "all" || taskStatusFilter !== "all";
+  const hasTopicFilters = Boolean(search.trim() || selectedFaculty) || topicDirection !== "all" || topicStatusFilter !== "all";
 
   const openClaim = (kind: "task" | "topic", id: string, title: string) => {
     setDetailTask(null);
@@ -204,52 +202,60 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="border-b border-slate-200 pb-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+    <div className="mx-auto max-w-6xl px-4 pb-12 pt-8 sm:px-6 sm:pb-16 sm:pt-12 lg:px-8">
+      <header className="rounded-3xl border border-[#d3e4d6] bg-[#eaf4eb] px-5 py-6 sm:px-8 sm:py-8">
+        <h1 className="text-3xl font-semibold tracking-[-0.045em] text-slate-950 sm:text-5xl">
           Студентам
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Выберите свободную задачу или исследовательскую тему и нажмите «Забрать!».
+        <p className="mt-2 max-w-prose text-sm leading-relaxed text-slate-700 sm:text-base">
+          Выберите свободную задачу или тему для исследования.
         </p>
-      </div>
+      </header>
 
-      <Tabs defaultValue="do" className="mt-6">
-        <TabsList className="w-full justify-start sm:w-auto">
-          <TabsTrigger value="do">
-            <Hammer className="h-4 w-4" aria-hidden="true" />
+      <search aria-label="Поиск по задачам и темам" className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:mt-7 sm:grid-cols-[minmax(0,1fr)_minmax(14rem,1fr)] md:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
+        <div className="relative">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            aria-label="Поиск задач, тем и преподавателей"
+            placeholder="Задача, тема или имя преподавателя"
+            className="pl-9"
+          />
+        </div>
+        <Select aria-label="Преподаватель" value={selectedFaculty} onChange={(event) => setFacultyId(event.target.value)}>
+          <option value="">Все преподаватели</option>
+          {faculty.members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+        </Select>
+      </search>
+
+      <Tabs defaultValue="do" className="mt-4">
+        <TabsList
+          aria-label="Варианты участия"
+          className="grid h-auto w-full grid-cols-2 gap-1 rounded-2xl border-slate-200 bg-slate-100/75 sm:w-fit"
+        >
+          <TabsTrigger value="do" className="min-h-11 min-w-0 gap-1.5 rounded-xl px-2 text-sm sm:gap-2 sm:px-4">
+            <Hammer className="hidden size-4 sm:block" aria-hidden="true" />
             Делать
-            <span className="ml-1.5 font-mono text-xs text-slate-500">
-              {tasksData.free.length}/{tasksData.total}
+            <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs tabular-nums text-emerald-800">
+              <span className="sr-only">Найдено </span>{visibleTaskCount}<span className="sr-only"> задач</span>
             </span>
           </TabsTrigger>
-          <TabsTrigger value="research">
-            <FlaskConical className="h-4 w-4" aria-hidden="true" />
+          <TabsTrigger value="research" className="min-h-11 min-w-0 gap-1.5 rounded-xl px-2 text-sm sm:gap-2 sm:px-4">
+            <FlaskConical className="hidden size-4 sm:block" aria-hidden="true" />
             Исследовать
-            <span className="ml-1.5 font-mono text-xs text-slate-500">
-              {topicsData.free.length}/{topicsData.total}
+            <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs tabular-nums text-emerald-800">
+              <span className="sr-only">Найдено </span>{visibleTopicCount}<span className="sr-only"> тем</span>
             </span>
           </TabsTrigger>
         </TabsList>
 
         {/* ================= Вкладка «Делать» ================= */}
-        <TabsContent value="do" className="mt-5 space-y-6">
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
-            <div className="grid gap-2.5 sm:grid-cols-12">
-              <div className="relative sm:col-span-5">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                />
-                <Input
-                  type="search"
-                  value={taskSearch}
-                  onChange={(e) => setTaskSearch(e.target.value)}
-                  placeholder="Поиск задачи или преподавателя..."
-                  className="pl-9"
-                />
-              </div>
-              <div className="sm:col-span-3">
+        <TabsContent value="do" className="mt-4 space-y-6">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 sm:max-w-lg">
+              <div className="min-w-0">
                 <Select
                   aria-label="Тип / контур"
                   value={taskContour}
@@ -263,27 +269,14 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                   ))}
                 </Select>
               </div>
-              <div className="sm:col-span-2">
-                <Select
-                  aria-label="Преподаватель"
-                  value={taskSupervisor}
-                  onChange={(e) => setTaskSupervisor(e.target.value)}
-                >
-                  <option value="all">Все препы</option>
-                  {taskSupervisors.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="sm:col-span-2">
+              <div className="min-w-0">
                 <Select
                   aria-label="Статус"
+                  className="text-sm"
                   value={taskStatusFilter}
                   onChange={(e) => setTaskStatusFilter(e.target.value as StatusFilter)}
                 >
-                  <option value="all">Все</option>
+                  <option value="all">Любой статус</option>
                   <option value="free">Свободные</option>
                   <option value="taken">Занятые</option>
                 </Select>
@@ -291,7 +284,7 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
             </div>
 
             {hasTaskFilters && (
-              <div className="flex items-center justify-between text-xs text-slate-500">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
                 <span>
                   Найдено: {taskStatusFilter === "taken" ? 0 : freeTasks.length} свободных,{" "}
                   {taskStatusFilter === "free" ? 0 : takenTasks.length} занятых
@@ -299,9 +292,9 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                 <button
                   type="button"
                   onClick={() => {
-                    setTaskSearch("");
+                    setSearch("");
                     setTaskContour("all");
-                    setTaskSupervisor("all");
+                    setFacultyId("");
                     setTaskStatusFilter("all");
                   }}
                   className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline cursor-pointer"
@@ -313,10 +306,10 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
             )}
           </div>
 
-          {/* Свободные задачи — узкие плашки */}
+          {/* Свободные задачи */}
           {taskStatusFilter !== "taken" && (
             <section aria-labelledby="free-tasks-heading" className="space-y-2.5">
-              <h2 id="free-tasks-heading" className="text-sm font-semibold text-slate-900">
+              <h2 id="free-tasks-heading" className="text-lg font-semibold tracking-tight text-slate-900">
                 Свободные задачи ({freeTasks.length})
               </h2>
 
@@ -325,113 +318,48 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                   Свободных задач по выбранным фильтрам нет.
                 </div>
               ) : (
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                <div className="grid gap-2.5">
                   {freeTasks.map((task) => (
-                    <div
+                    <BacklogRow
                       key={task.id}
-                      className="flex flex-col justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setDetailTask(task)}
-                        className="min-w-0 flex-1 text-left cursor-pointer"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-slate-900 hover:text-emerald-800">
-                            {task.title}
-                          </span>
-                          {task.contour && (
-                            <Badge variant="outline" className="text-[11px]">
-                              {task.contour}
-                            </Badge>
-                          )}
-                        </div>
-                        <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
-                          <User className="h-3 w-3 text-slate-400" aria-hidden="true" />
-                          {task.supervisorName || "Преподаватель не указан"}
-                        </span>
-                      </button>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setDetailTask(task)}
-                        >
-                          Подробнее
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => openClaim("task", task.id, task.title)}
-                        >
-                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                          Забрать!
-                        </Button>
-                      </div>
-                    </div>
+                      title={task.title}
+                      description={task.description}
+                      group={task.contour}
+                      supervisor={task.supervisorName}
+                      status={task.status}
+                      onDetails={() => setDetailTask(task)}
+                      onClaim={() => openClaim("task", task.id, task.title)}
+                    />
                   ))}
                 </div>
               )}
             </section>
           )}
 
-          {/* Занятые задачи — узкие плашки ниже */}
+          {/* Занятые задачи */}
           {taskStatusFilter !== "free" && (
             <section
               aria-labelledby="taken-tasks-heading"
               className="space-y-2.5 border-t border-slate-200 pt-5"
             >
-              <h2 id="taken-tasks-heading" className="text-sm font-semibold text-slate-600">
+              <h2 id="taken-tasks-heading" className="text-base font-semibold text-slate-700">
                 Занятые задачи ({takenTasks.length})
               </h2>
 
               {takenTasks.length === 0 ? (
-                <p className="text-xs text-slate-400">Пока нет занятых задач.</p>
+                <p className="text-sm text-slate-500">Пока нет занятых задач.</p>
               ) : (
-                <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/60 divide-y divide-slate-200/60">
+                <div className="grid gap-2.5">
                   {takenTasks.map((task) => (
-                    <div
+                    <BacklogRow
                       key={task.id}
-                      className="flex flex-col justify-between gap-3 px-4 py-3 sm:flex-row sm:items-center"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setDetailTask(task)}
-                        className="min-w-0 flex-1 text-left cursor-pointer"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                            <Lock className="h-3 w-3" aria-hidden="true" />
-                            Занято
-                          </span>
-                          <span className="text-sm font-medium text-slate-700">{task.title}</span>
-                          {task.contour && (
-                            <Badge variant="outline" className="text-[11px] text-slate-500">
-                              {task.contour}
-                            </Badge>
-                          )}
-                        </div>
-                        {task.supervisorName && (
-                          <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
-                            <User className="h-3 w-3 text-slate-400" aria-hidden="true" />
-                            {task.supervisorName}
-                          </span>
-                        )}
-                      </button>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setDetailTask(task)}
-                        >
-                          Подробнее
-                        </Button>
-                        <Button variant="secondary" size="sm" disabled>
-                          Занято
-                        </Button>
-                      </div>
-                    </div>
+                      title={task.title}
+                      description={task.description}
+                      group={task.contour}
+                      supervisor={task.supervisorName}
+                      status={task.status}
+                      onDetails={() => setDetailTask(task)}
+                    />
                   ))}
                 </div>
               )}
@@ -440,23 +368,10 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
         </TabsContent>
 
         {/* ================= Вкладка «Исследовать» ================= */}
-        <TabsContent value="research" className="mt-5 space-y-6">
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
-            <div className="grid gap-2.5 sm:grid-cols-12">
-              <div className="relative sm:col-span-5">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                />
-                <Input
-                  type="search"
-                  value={topicSearch}
-                  onChange={(e) => setTopicSearch(e.target.value)}
-                  placeholder="Поиск темы, направления, руководителя..."
-                  className="pl-9"
-                />
-              </div>
-              <div className="sm:col-span-3">
+        <TabsContent value="research" className="mt-4 space-y-6">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 sm:max-w-lg">
+              <div className="min-w-0">
                 <Select
                   aria-label="Направление"
                   value={topicDirection}
@@ -470,27 +385,14 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                   ))}
                 </Select>
               </div>
-              <div className="sm:col-span-2">
-                <Select
-                  aria-label="Руководитель"
-                  value={topicSupervisor}
-                  onChange={(e) => setTopicSupervisor(e.target.value)}
-                >
-                  <option value="all">Все препы</option>
-                  {topicSupervisors.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="sm:col-span-2">
+              <div className="min-w-0">
                 <Select
                   aria-label="Статус"
+                  className="text-sm"
                   value={topicStatusFilter}
                   onChange={(e) => setTopicStatusFilter(e.target.value as StatusFilter)}
                 >
-                  <option value="all">Все</option>
+                  <option value="all">Любой статус</option>
                   <option value="free">Свободные</option>
                   <option value="taken">Занятые</option>
                 </Select>
@@ -498,7 +400,7 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
             </div>
 
             {hasTopicFilters && (
-              <div className="flex items-center justify-between text-xs text-slate-500">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
                 <span>
                   Найдено: {topicStatusFilter === "taken" ? 0 : freeTopics.length} свободных,{" "}
                   {topicStatusFilter === "free" ? 0 : takenTopics.length} занятых
@@ -506,9 +408,9 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                 <button
                   type="button"
                   onClick={() => {
-                    setTopicSearch("");
+                    setSearch("");
                     setTopicDirection("all");
-                    setTopicSupervisor("all");
+                    setFacultyId("");
                     setTopicStatusFilter("all");
                   }}
                   className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline cursor-pointer"
@@ -520,10 +422,10 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
             )}
           </div>
 
-          {/* Свободные темы — узкие плашки */}
+          {/* Свободные темы */}
           {topicStatusFilter !== "taken" && (
             <section aria-labelledby="free-topics-heading" className="space-y-2.5">
-              <h2 id="free-topics-heading" className="text-sm font-semibold text-slate-900">
+              <h2 id="free-topics-heading" className="text-lg font-semibold tracking-tight text-slate-900">
                 Свободные темы ({freeTopics.length})
               </h2>
 
@@ -532,115 +434,48 @@ export function StudentHubClient({ initialTasks, initialTopics }: StudentHubClie
                   Свободных исследовательских тем по выбранным фильтрам нет.
                 </div>
               ) : (
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                <div className="grid gap-2.5">
                   {freeTopics.map((topic) => (
-                    <div
+                    <BacklogRow
                       key={topic.id}
-                      className="flex flex-col justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setDetailTopic(topic)}
-                        className="min-w-0 flex-1 text-left cursor-pointer"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-slate-900 hover:text-emerald-800">
-                            {topic.title}
-                          </span>
-                          {topic.direction && (
-                            <Badge variant="emerald" className="text-[11px]">
-                              {topic.direction}
-                            </Badge>
-                          )}
-                        </div>
-                        {topic.potentialSupervisors && (
-                          <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
-                            <User className="h-3 w-3 text-slate-400" aria-hidden="true" />
-                            {topic.potentialSupervisors}
-                          </span>
-                        )}
-                      </button>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setDetailTopic(topic)}
-                        >
-                          Подробнее
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => openClaim("topic", topic.id, topic.title)}
-                        >
-                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                          Забрать!
-                        </Button>
-                      </div>
-                    </div>
+                      title={topic.title}
+                      description={topic.description}
+                      group={topic.direction}
+                      supervisor={topic.potentialSupervisors}
+                      status={topic.status}
+                      onDetails={() => setDetailTopic(topic)}
+                      onClaim={() => openClaim("topic", topic.id, topic.title)}
+                    />
                   ))}
                 </div>
               )}
             </section>
           )}
 
-          {/* Занятые темы — узкие плашки ниже */}
+          {/* Занятые темы */}
           {topicStatusFilter !== "free" && (
             <section
               aria-labelledby="taken-topics-heading"
               className="space-y-2.5 border-t border-slate-200 pt-5"
             >
-              <h2 id="taken-topics-heading" className="text-sm font-semibold text-slate-600">
+              <h2 id="taken-topics-heading" className="text-base font-semibold text-slate-700">
                 Занятые темы ({takenTopics.length})
               </h2>
 
               {takenTopics.length === 0 ? (
-                <p className="text-xs text-slate-400">Пока нет занятых тем.</p>
+                <p className="text-sm text-slate-500">Пока нет занятых тем.</p>
               ) : (
-                <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/60 divide-y divide-slate-200/60">
+                <div className="grid gap-2.5">
                   {takenTopics.map((topic) => (
-                    <div
+                    <BacklogRow
                       key={topic.id}
-                      className="flex flex-col justify-between gap-3 px-4 py-3 sm:flex-row sm:items-center"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setDetailTopic(topic)}
-                        className="min-w-0 flex-1 text-left cursor-pointer"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                            <Lock className="h-3 w-3" aria-hidden="true" />
-                            Занято
-                          </span>
-                          <span className="text-sm font-medium text-slate-700">{topic.title}</span>
-                          {topic.direction && (
-                            <Badge variant="outline" className="text-[11px] text-slate-500">
-                              {topic.direction}
-                            </Badge>
-                          )}
-                        </div>
-                        {topic.potentialSupervisors && (
-                          <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
-                            <User className="h-3 w-3 text-slate-400" aria-hidden="true" />
-                            {topic.potentialSupervisors}
-                          </span>
-                        )}
-                      </button>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setDetailTopic(topic)}
-                        >
-                          Подробнее
-                        </Button>
-                        <Button variant="secondary" size="sm" disabled>
-                          Занято
-                        </Button>
-                      </div>
-                    </div>
+                      title={topic.title}
+                      description={topic.description}
+                      group={topic.direction}
+                      supervisor={topic.potentialSupervisors}
+                      status={topic.status}
+                      onDetails={() => setDetailTopic(topic)}
+                    />
                   ))}
                 </div>
               )}
