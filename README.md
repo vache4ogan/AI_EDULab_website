@@ -1,30 +1,73 @@
-# Научный портал лабораторий Университета Иннополис
+# Научный портал лаборатории Университета Иннополис
 
-Платформа для публикации научных исследований, статей, тем ВКР и задач лабораторий и приёма заявок от студентов Иннополиса и внешних вузов.
+Платформа для внутренней работы преподавателей (планируемые статьи, магистранты и аспиранты, направления исследований, задачи для студентов) и выбора задач/тем студентами («Делать» и «Исследовать»).
 
 ## Структура репозитория
 
 ```text
-├── backend/              # Go HTTP API (stdlib, OAuth 2.0 Google Sheets, auth, anti-spam, tests)
-├── frontend/             # Next.js 16 (App Router, TypeScript, Tailwind CSS, shadcn/ui)
-├── docker-compose.yml    # Запуск всего стека одной командой
-├── Makefile              # Команды для разработки, тестов и сборки
-└── .github/workflows/    # CI: Go (vet + test -race + build) и Frontend (typecheck + lint + build)
+├── backend/                 # Go HTTP API (stdlib, JSON-хранилище, Google Sheets, anti-spam, tests)
+├── frontend/                # Next.js 16 (App Router, TypeScript, Tailwind CSS)
+├── docker-compose.yml       # Базовый Compose (backend + frontend + volume portal-data)
+├── docker-compose.dev.yml   # Override для локальной разработки (порты 3000 / 8080)
+├── docker-compose.prod.yml  # Override для production (HTTPS reverse proxy Caddy)
+├── Caddyfile                # Конфигурация Caddy для production
+├── dev.sh                   # Скрипт локального запуска и управления
+├── prod.sh                  # Скрипт production-запуска и проверки конфигурации
+├── .env.dev.example         # Шаблон переменных окружения для dev
+├── .env.prod.example        # Шаблон переменных окружения для prod
+├── Makefile                 # Команды для локальной разработки, тестов и сборки
+└── .github/workflows/       # CI: Go (vet + test -race + build) и Frontend (typecheck + lint + build)
 ```
 
-## Быстрый запуск через Docker Compose
+## Локальный запуск (dev)
 
 ```bash
-cp .env.example .env
-docker compose up --build
+./dev.sh
 ```
 
-- **Портал:** http://localhost:3000
-- **Каталог студентов:** http://localhost:3000/students
-- **Кабинет преподавателей:** http://localhost:3000/faculty (демо-пароль: `innopolis-faculty-demo`)
-- **API healthcheck:** http://localhost:8080/health
+При первом запуске скрипт сам создаст `.env.dev` из `.env.dev.example`, соберёт образы и поднимет стенд:
 
-## Локальная разработка (без Docker)
+- **Главная:** http://127.0.0.1:3000/
+- **Студентам («Делать» и «Исследовать»):** http://127.0.0.1:3000/students
+- **Преподавателям:** http://127.0.0.1:3000/faculty
+- **API healthcheck:** http://127.0.0.1:8080/health
+
+Полезные команды:
+
+```bash
+./dev.sh --no-build   # Быстрый запуск без пересборки образов
+./dev.sh logs         # Логи всех сервисов
+./dev.sh status       # Статус контейнеров
+./dev.sh down         # Остановить стенд (данные в volume сохраняются)
+```
+
+## Production-запуск (prod)
+
+1. Создайте файл `.env.prod` из шаблона и укажите `SITE_ADDRESS` (домен сервера для автоматического HTTPS или `:443` + `CADDY_TLS_DIRECTIVE=tls internal` для внутренней сети):
+
+```bash
+cp .env.prod.example .env.prod
+```
+
+2. Проверьте конфигурацию и поднимите стенд:
+
+```bash
+./prod.sh check
+./prod.sh
+```
+
+В production-режиме наружу публикуется только HTTPS reverse proxy (Caddy), а `frontend` и `backend` работают внутри Docker-сети. Данные портала хранятся в Docker volume `portal-data`, а TLS-сертификаты — в `caddy-data`.
+
+Управление production-стендом:
+
+```bash
+./prod.sh --no-build  # Запуск без пересборки
+./prod.sh status      # Статус контейнеров
+./prod.sh logs proxy  # Логи Caddy (или backend / frontend)
+./prod.sh down        # Остановить контейнеры (данные сохраняются)
+```
+
+## Локальная разработка без Docker
 
 ```bash
 # Терминал 1 — Go backend (:8080)
@@ -41,13 +84,3 @@ make test   # go vet + go test
 make lint   # next typegen + tsc + eslint
 make build  # production-сборка backend + frontend
 ```
-
-## Подключение Google Sheets (OAuth 2.0)
-
-Бэкенд обращается к закрытой таблице через **OAuth 2.0 + Refresh Token** (без Service Account) и использует `valueInputOption=RAW` с экранированием формул.
-
-1. В Google Cloud Console включите **Google Sheets API** и создайте **OAuth 2.0 Client ID** (Web application) со scope `https://www.googleapis.com/auth/spreadsheets`.
-2. Получите `refresh_token` через [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) под аккаунтом с доступом к таблице.
-3. Заполните в `.env` переменные `GOOGLE_OAUTH_*`, `GOOGLE_SHEETS_SPREADSHEET_ID` и установите `STORAGE_PROVIDER=google_sheets` (`GOOGLE_SHEETS_WRITE_ENABLED=true` включайте после согласования столбцов в `backend/internal/storage/sheets_mapper.go`).
-
-> Вся работа с данными изолирована за интерфейсом `storage.Repository` (`backend/internal/storage/repository.go`), что позволяет перевести бэкенд на PostgreSQL без изменений во фронтенде и HTTP-контрактах.
