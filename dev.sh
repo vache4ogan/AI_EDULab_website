@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 ENV_FILE="${ENV_FILE:-.env.dev}"
 PROJECT_NAME="${COMPOSE_PROJECT_NAME:-edulab-dev}"
-COMPOSE_ARGS=(-p "$PROJECT_NAME" --env-file "$ENV_FILE" -f docker-compose.yml -f docker-compose.dev.yml)
+COMPOSE_ARGS=(-p "$PROJECT_NAME" --env-file "$ENV_FILE" -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml)
 
 usage() {
   cat <<'EOF'
@@ -35,11 +35,11 @@ require_docker() {
 
 ensure_env() {
   if [ ! -f "$ENV_FILE" ]; then
-    if [ -f .env.dev.example ]; then
-      cp .env.dev.example "$ENV_FILE"
-      echo "Создан $ENV_FILE из .env.dev.example"
+    if [ -f deploy/env/.env.dev.example ]; then
+      cp deploy/env/.env.dev.example "$ENV_FILE"
+      echo "Создан $ENV_FILE из deploy/env/.env.dev.example"
     else
-      echo "Ошибка: не найден $ENV_FILE и шаблон .env.dev.example" >&2
+      echo "Ошибка: не найден $ENV_FILE и шаблон deploy/env/.env.dev.example" >&2
       exit 1
     fi
   fi
