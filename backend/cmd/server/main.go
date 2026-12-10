@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -24,42 +24,46 @@ func main() {
 	flag.Parse()
 	cfg := config.Load()
 
-	demoRepo := storage.NewDemoRepository(cfg)
-	var repo storage.Repository = demoRepo
-	if cfg.StorageProvider == "google_sheets" {
-		switch {
-		case cfg.HasSheetsServiceAccount():
-			sheets, err := storage.NewPortalSheetsRepository(cfg)
-			if err != nil {
-				log.Fatal(err)
-			}
-			if *initSheets {
-				ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-				err := sheets.InitSheets(ctx)
-				cancel()
-				if err != nil {
-					log.Fatal(err)
-				}
-				log.Print("Листы для задач и заявок готовы")
-				return
-			}
-			repo = sheets
-		case cfg.IsGoogleOAuthConfigured():
-			repo = storage.NewGoogleSheetsRepository(cfg, demoRepo)
-		default:
-			log.Fatal("Для STORAGE_PROVIDER=google_sheets укажите ключ сервисного аккаунта или GOOGLE_OAUTH_*")
-		}
+	if err := cfg.Validate(); err != nil {
+		slog.Error("Invalid portal configuration", "error", err)
+		os.Exit(1)
 	}
-
+	var repo storage.Repository
+	switch {
+	case cfg.StorageProvider == "google_sheets" && cfg.HasPortalSheetsCredentials():
+		sheets, err := storage.NewPortalSheetsRepository(cfg)
+		if err != nil {
+			slog.Error("Invalid service account", "error", err)
+			os.Exit(1)
+		}
+		if *initSheets {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			err := sheets.InitSheets(ctx)
+			cancel()
+			if err != nil {
+				slog.Error("Google Sheets initialization failed", "error", err)
+				os.Exit(1)
+			}
+			slog.Info("Листы для задач и заявок готовы")
+			return
+		}
+		repo = sheets
+	case cfg.StorageProvider == "google_sheets":
+		repo = storage.NewGoogleSheetsRepository(cfg)
+	default:
+		repo = storage.NewDemoRepository(cfg)
+	}
 	if *initSheets {
-		log.Fatal("-init-sheets требует STORAGE_PROVIDER=google_sheets и ключ сервисного аккаунта")
+		slog.Error("-init-sheets requires Google Sheets with a service account")
+		os.Exit(1)
 	}
 
 	authSvc := auth.New(cfg)
 	guard := security.NewGuard(cfg.TrustProxy)
 	notifier := notify.New(cfg)
+	portalStore := storage.NewPortalStore(cfg.PortalDataFile)
 
-	api := httpapi.NewServer(repo, authSvc, guard, notifier)
+	api := httpapi.NewServer(repo, authSvc, guard, notifier).WithPortalStore(portalStore)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -71,9 +75,10 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Innopolis Research Portal Go backend listening on :%s (storage=%s)", cfg.Port, repo.StorageStatus().Mode)
+		slog.Info("Research portal backend listening", "port", cfg.Port, "storage", repo.StorageStatus().Mode)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("server error: %v", err)
+			slog.Error("Research portal server failed", "error", err)
+			os.Exit(1)
 		}
 	}()
 

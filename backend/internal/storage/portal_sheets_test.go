@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -172,7 +173,7 @@ func TestPortalSheetsTracksSelectionsAndUpdatesRows(t *testing.T) {
 
 	selected := items[0]
 	input := domain.CreateApplicationInput{
-		ApplicationType: "project", ResearchID: &selected.ID, SelectedResearch: &selected,
+		ApplicationType: "project", ResearchID: &selected.ID, ResearchRecord: &selected,
 		StudentFullName: "Test Student", StudentEmail: "Student@example.test",
 		StudentTelegram: "@student", EducationLevel: "master", EducationProgram: "Software Engineering", Course: "1",
 	}
@@ -194,13 +195,26 @@ func TestPortalSheetsTracksSelectionsAndUpdatesRows(t *testing.T) {
 		claims.cell(1, "Тип программы") != "Магистратура" || claims.cell(1, "Программа обучения") != "Software Engineering" {
 		t.Fatal("resubmission did not preserve the claim ID and staff notes or map the new data")
 	}
+	_, updatedClaim, err := repo.ClaimBacklogItem(ctx, "student_task", selected.ID, domain.ClaimInput{
+		StudentFullName: "Test Student", StudentTelegram: "https://t.me/student",
+		ProgramType: "master", StudyProgram: "Software Engineering", StudyYear: "3",
+	})
+	if err != nil || updatedClaim.ID != updated.ID || !updatedClaim.WasUpdated || claims.cell(1, "Курс") != "3" {
+		t.Fatalf("student hub resubmission did not update the original row: %+v, %v", updatedClaim, err)
+	}
+	_, _, err = repo.ClaimBacklogItem(ctx, "student_task", selected.ID, domain.ClaimInput{
+		StudentFullName: "Different Student", StudentTelegram: "@different", ProgramType: "master",
+	})
+	if !errors.Is(err, ErrAlreadyTaken) || len(claims.rows) != 2 {
+		t.Fatalf("a different student must not overwrite the row: %v", err)
+	}
 	topicSource := repo.catalog()[2]
 	table, err = repo.readTable(ctx, topicSource.ref, topicSource.required...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	topic := repo.catalogRows(table, topicSource)[0]
-	input.ResearchID, input.SelectedResearch = &topic.ID, &topic
+	input.ResearchID, input.ResearchRecord = &topic.ID, &topic
 	if _, err := repo.CreateApplication(ctx, input); err != nil {
 		t.Fatal(err)
 	}

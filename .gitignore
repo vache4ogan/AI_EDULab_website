@@ -5,11 +5,13 @@ frontend/out/
 frontend/next-env.d.ts
 frontend/*.tsbuildinfo
 backend/bin/
+backend/data/
 coverage/
 
 # Environment files
 .env*
-!.env.example
+!deploy/env/.env.dev.example
+!deploy/env/.env.prod.example
 
 # OS & editor
 .DS_Store

@@ -144,23 +144,24 @@ type StudentApplication struct {
 }
 
 type CreateApplicationInput struct {
-	SelectedResearch    *ResearchItem `json:"-"`
-	ApplicationType     string        `json:"applicationType"`
-	ResearchID          *string       `json:"researchId"`
-	PreferredLabID      *string       `json:"preferredLabId"`
-	StudentFullName     string        `json:"studentFullName"`
-	StudentEmail        string        `json:"studentEmail"`
-	StudentTelegram     string        `json:"studentTelegram"`
-	EducationProgram    string        `json:"educationProgram"`
-	Course              string        `json:"course"`
-	UniversityType      string        `json:"universityType"`
-	UniversityName      string        `json:"universityName"`
-	EducationLevel      string        `json:"educationLevel"`
-	StudentTrack        string        `json:"studentTrack"`
-	CurrentResearchInfo string        `json:"currentResearchInfo"`
-	Skills              string        `json:"skills"`
-	Motivation          string        `json:"motivation"`
-	Links               string        `json:"links"`
+	ResearchRecord      *ResearchItem       `json:"-"`
+	ApplicationType     string              `json:"applicationType"`
+	ResearchID          *string             `json:"researchId"`
+	PreferredLabID      *string             `json:"preferredLabId"`
+	StudentFullName     string              `json:"studentFullName"`
+	StudentEmail        string              `json:"studentEmail"`
+	StudentTelegram     string              `json:"studentTelegram"`
+	EducationProgram    string              `json:"educationProgram"`
+	Course              string              `json:"course"`
+	UniversityType      string              `json:"universityType"`
+	UniversityName      string              `json:"universityName"`
+	EducationLevel      string              `json:"educationLevel"`
+	StudentTrack        string              `json:"studentTrack"`
+	CurrentResearchInfo string              `json:"currentResearchInfo"`
+	Skills              string              `json:"skills"`
+	Motivation          string              `json:"motivation"`
+	Links               string              `json:"links"`
+	Research            *PublicResearchItem `json:"-"`
 }
 
 type ResearchFilters struct {

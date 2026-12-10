@@ -4,12 +4,17 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/vache4ogan/AI_EDULab_website/backend/internal/domain"
 )
+
+// ErrResearchUnavailable is returned when a project application targets a research item
+// that no longer exists or is no longer public.
+var ErrResearchUnavailable = errors.New("выбранное исследование недоступно для подачи заявки")
 
 // Repository isolates all data access so Google Sheets can be swapped for PostgreSQL
 // without changing HTTP handlers or frontend contracts.

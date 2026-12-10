@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Обзор" },
+  { href: "/", label: "Главная" },
   { href: "/students", label: "Студентам" },
   { href: "/faculty", label: "Преподавателям" },
 ];

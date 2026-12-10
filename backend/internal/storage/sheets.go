@@ -3,6 +3,11 @@ package storage
 import (
 	"bytes"
 	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,23 +23,26 @@ import (
 	"github.com/vache4ogan/AI_EDULab_website/backend/internal/domain"
 )
 
-// GoogleSheetsRepository accesses a private Google Sheet via OAuth 2.0 + Refresh Token
-// (strictly without a Service Account) using standard net/http and zero external dependencies.
+const (
+	googleTokenURL    = "https://oauth2.googleapis.com/token"
+	googleSheetsScope = "https://www.googleapis.com/auth/spreadsheets"
+)
+
+// GoogleSheetsRepository accesses a private Google Sheet via Service Account JWT
+// or OAuth 2.0 + Refresh Token using standard net/http and zero external dependencies.
 type GoogleSheetsRepository struct {
-	cfg      config.Config
-	fallback *DemoRepository
-	client   *http.Client
+	cfg    config.Config
+	client *http.Client
 
 	tokenMu     sync.Mutex
 	accessToken string
 	tokenExpiry time.Time
 }
 
-func NewGoogleSheetsRepository(cfg config.Config, fallback *DemoRepository) *GoogleSheetsRepository {
+func NewGoogleSheetsRepository(cfg config.Config) *GoogleSheetsRepository {
 	return &GoogleSheetsRepository{
-		cfg:      cfg,
-		fallback: fallback,
-		client:   &http.Client{Timeout: 10 * time.Second},
+		cfg:    cfg,
+		client: &http.Client{Timeout: 10 * time.Second},
 	}
 }
 
@@ -43,8 +51,42 @@ func (r *GoogleSheetsRepository) StorageStatus() domain.StorageStatus {
 		Mode:                  "google_sheets",
 		WriteEnabled:          r.cfg.SheetsWriteEnabled,
 		SpreadsheetConfigured: r.cfg.SheetsSpreadsheetID != "",
-		OAuthConfigured:       r.cfg.IsGoogleOAuthConfigured(),
+		OAuthConfigured:       r.cfg.IsGoogleAuthConfigured(),
 	}
+}
+
+func buildServiceAccountJWT(email, pemKey string, now time.Time) (string, error) {
+	rsaKey, err := config.ParseServiceAccountPrivateKey(pemKey)
+	if err != nil {
+		return "", err
+	}
+
+	headerJSON, err := json.Marshal(map[string]string{
+		"alg": "RS256",
+		"typ": "JWT",
+	})
+	if err != nil {
+		return "", err
+	}
+	claimsJSON, err := json.Marshal(map[string]any{
+		"iss":   email,
+		"scope": googleSheetsScope,
+		"aud":   googleTokenURL,
+		"iat":   now.Unix(),
+		"exp":   now.Add(time.Hour).Unix(),
+	})
+	if err != nil {
+		return "", err
+	}
+
+	signingInput := base64.RawURLEncoding.EncodeToString(headerJSON) + "." +
+		base64.RawURLEncoding.EncodeToString(claimsJSON)
+	digest := sha256.Sum256([]byte(signingInput))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, rsaKey, crypto.SHA256, digest[:])
+	if err != nil {
+		return "", fmt.Errorf("sign service account jwt: %w", err)
+	}
+	return signingInput + "." + base64.RawURLEncoding.EncodeToString(sig), nil
 }
 
 func (r *GoogleSheetsRepository) getAccessToken(ctx context.Context) (string, error) {
@@ -55,17 +97,29 @@ func (r *GoogleSheetsRepository) getAccessToken(ctx context.Context) (string, er
 		return r.accessToken, nil
 	}
 
-	form := url.Values{
-		"client_id":     {r.cfg.OAuthClientID},
-		"client_secret": {r.cfg.OAuthClientSecret},
-		"refresh_token": {r.cfg.OAuthRefreshToken},
-		"grant_type":    {"refresh_token"},
+	var form url.Values
+	if r.cfg.IsGoogleServiceAccountConfigured() {
+		assertion, err := buildServiceAccountJWT(r.cfg.ServiceAccountEmail, r.cfg.ServiceAccountPrivateKey, time.Now())
+		if err != nil {
+			return "", err
+		}
+		form = url.Values{
+			"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"},
+			"assertion":  {assertion},
+		}
+	} else {
+		form = url.Values{
+			"client_id":     {r.cfg.OAuthClientID},
+			"client_secret": {r.cfg.OAuthClientSecret},
+			"refresh_token": {r.cfg.OAuthRefreshToken},
+			"grant_type":    {"refresh_token"},
+		}
 	}
 
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
-		"https://oauth2.googleapis.com/token",
+		googleTokenURL,
 		strings.NewReader(form.Encode()),
 	)
 	if err != nil {
@@ -179,9 +233,6 @@ func (r *GoogleSheetsRepository) appendRow(ctx context.Context, sheetRange strin
 }
 
 func (r *GoogleSheetsRepository) ListAllResearch(ctx context.Context) ([]domain.ResearchItem, error) {
-	if !r.cfg.IsGoogleOAuthConfigured() {
-		return r.fallback.ListAllResearch(ctx)
-	}
 
 	rows, err := r.getRange(ctx, r.cfg.SheetsResearchRange)
 	if err != nil {
@@ -243,9 +294,6 @@ func (r *GoogleSheetsRepository) GetPublicResearchByID(ctx context.Context, id s
 }
 
 func (r *GoogleSheetsRepository) CreateResearch(ctx context.Context, input domain.CreateResearchInput) (domain.ResearchItem, error) {
-	if !r.cfg.IsGoogleOAuthConfigured() {
-		return r.fallback.CreateResearch(ctx, input)
-	}
 	if !r.cfg.SheetsWriteEnabled {
 		return domain.ResearchItem{}, errors.New("запись в Google Sheets отключена (GOOGLE_SHEETS_WRITE_ENABLED=false)")
 	}
@@ -259,9 +307,6 @@ func (r *GoogleSheetsRepository) CreateResearch(ctx context.Context, input domai
 }
 
 func (r *GoogleSheetsRepository) ListApplications(ctx context.Context) ([]domain.StudentApplication, error) {
-	if !r.cfg.IsGoogleOAuthConfigured() {
-		return r.fallback.ListApplications(ctx)
-	}
 
 	rows, err := r.getRange(ctx, r.cfg.SheetsApplicationsRange)
 	if err != nil {
@@ -281,19 +326,23 @@ func (r *GoogleSheetsRepository) ListApplications(ctx context.Context) ([]domain
 }
 
 func (r *GoogleSheetsRepository) CreateApplication(ctx context.Context, input domain.CreateApplicationInput) (domain.StudentApplication, error) {
-	if !r.cfg.IsGoogleOAuthConfigured() {
-		return r.fallback.CreateApplication(ctx, input)
-	}
 	if !r.cfg.SheetsWriteEnabled {
 		return domain.StudentApplication{}, errors.New("запись заявок в Google Sheets отключена (GOOGLE_SHEETS_WRITE_ENABLED=false)")
 	}
 
 	var related *domain.PublicResearchItem
-	if input.ApplicationType == "project" && input.ResearchID != nil && *input.ResearchID != "" {
-		var err error
-		related, err = r.GetPublicResearchByID(ctx, *input.ResearchID)
-		if err != nil {
-			return domain.StudentApplication{}, err
+	if input.ApplicationType == "project" {
+		if input.Research != nil {
+			related = input.Research
+		} else if input.ResearchID != nil && *input.ResearchID != "" {
+			var err error
+			related, err = r.GetPublicResearchByID(ctx, *input.ResearchID)
+			if err != nil {
+				return domain.StudentApplication{}, err
+			}
+		}
+		if related == nil {
+			return domain.StudentApplication{}, ErrResearchUnavailable
 		}
 	}
 

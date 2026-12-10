@@ -27,7 +27,7 @@ func NewDemoRepository(cfg config.Config) *DemoRepository {
 func (r *DemoRepository) StorageStatus() domain.StorageStatus {
 	return domain.StorageStatus{
 		Mode:                  "demo",
-		WriteEnabled:          false,
+		WriteEnabled:          r.cfg.DemoWriteEnabled,
 		SpreadsheetConfigured: r.cfg.SheetsSpreadsheetID != "",
 		OAuthConfigured:       r.cfg.IsGoogleOAuthConfigured(),
 	}
@@ -112,13 +112,20 @@ func (r *DemoRepository) CreateApplication(_ context.Context, input domain.Creat
 	defer r.mu.Unlock()
 
 	var related *domain.PublicResearchItem
-	if input.ApplicationType == "project" && input.ResearchID != nil && *input.ResearchID != "" {
-		for _, item := range r.research {
-			if item.ID == *input.ResearchID && item.IsPublic {
-				pub := item.ToPublic()
-				related = &pub
-				break
+	if input.ApplicationType == "project" {
+		if input.Research != nil {
+			related = input.Research
+		} else if input.ResearchID != nil && *input.ResearchID != "" {
+			for _, item := range r.research {
+				if item.ID == *input.ResearchID && item.IsPublic {
+					pub := item.ToPublic()
+					related = &pub
+					break
+				}
 			}
+		}
+		if related == nil {
+			return domain.StudentApplication{}, ErrResearchUnavailable
 		}
 	}
 

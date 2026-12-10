@@ -31,15 +31,31 @@ async function getForwardedCookieHeader(): Promise<string> {
     .join("; ");
 }
 
-export async function fetchPublicResearch(): Promise<PublicResearchItem[]> {
+export interface PublicResearchCatalog {
+  items: PublicResearchItem[];
+  writeEnabled: boolean;
+}
+
+export async function fetchPublicResearchCatalog(): Promise<PublicResearchCatalog> {
   const res = await fetch(`${getBackendBaseUrl()}/api/research`, {
     cache: "no-store",
   });
   if (!res.ok) {
     throw new Error(`Backend /api/research returned HTTP ${res.status}`);
   }
-  const data = (await res.json()) as { items?: PublicResearchItem[] };
-  return data.items ?? [];
+  const data = (await res.json()) as {
+    items?: PublicResearchItem[];
+    writeEnabled?: boolean;
+  };
+  return {
+    items: data.items ?? [],
+    writeEnabled: Boolean(data.writeEnabled),
+  };
+}
+
+export async function fetchPublicResearch(): Promise<PublicResearchItem[]> {
+  const catalog = await fetchPublicResearchCatalog();
+  return catalog.items;
 }
 
 export async function fetchFacultyAuthStatus(): Promise<FacultyAuthStatus> {
@@ -67,4 +83,45 @@ export async function fetchFacultyDashboard(): Promise<FacultyDashboardData | nu
     throw new Error(`Backend /api/faculty/research returned HTTP ${res.status}`);
   }
   return (await res.json()) as FacultyDashboardData;
+}
+
+export async function fetchStudentTasks(): Promise<
+  import("@/lib/types/portal").StudentTasksResponse
+> {
+  const res = await fetch(`${getBackendBaseUrl()}/api/students/tasks`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Backend /api/students/tasks returned HTTP ${res.status}`);
+  }
+  return (await res.json()) as import("@/lib/types/portal").StudentTasksResponse;
+}
+
+export async function fetchStudentTopics(): Promise<
+  import("@/lib/types/portal").StudentTopicsResponse
+> {
+  const res = await fetch(`${getBackendBaseUrl()}/api/students/topics`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Backend /api/students/topics returned HTTP ${res.status}`);
+  }
+  return (await res.json()) as import("@/lib/types/portal").StudentTopicsResponse;
+}
+
+export async function fetchFacultyWorkspace(): Promise<
+  import("@/lib/types/portal").FacultyWorkspace | null
+> {
+  const cookieHeader = await getForwardedCookieHeader();
+  const res = await fetch(`${getBackendBaseUrl()}/api/faculty/workspace`, {
+    cache: "no-store",
+    headers: cookieHeader ? { cookie: cookieHeader } : undefined,
+  });
+  if (res.status === 401) {
+    return null;
+  }
+  if (!res.ok) {
+    throw new Error(`Backend /api/faculty/workspace returned HTTP ${res.status}`);
+  }
+  return (await res.json()) as import("@/lib/types/portal").FacultyWorkspace;
 }

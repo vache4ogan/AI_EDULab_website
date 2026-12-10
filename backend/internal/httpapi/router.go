@@ -51,18 +51,30 @@ var (
 
 type Server struct {
 	repo     storage.Repository
+	portal   *storage.PortalStore
+	sheets   *storage.PortalSheetsRepository
 	auth     *auth.Service
 	guard    *security.Guard
 	notifier *notify.Notifier
 }
 
 func NewServer(repo storage.Repository, authSvc *auth.Service, guard *security.Guard, notifier *notify.Notifier) *Server {
+	sheets, _ := repo.(*storage.PortalSheetsRepository)
 	return &Server{
+		sheets:   sheets,
 		repo:     repo,
+		portal:   storage.NewPortalStore(""),
 		auth:     authSvc,
 		guard:    guard,
 		notifier: notifier,
 	}
+}
+
+func (s *Server) WithPortalStore(store *storage.PortalStore) *Server {
+	if store != nil {
+		s.portal = store
+	}
+	return s
 }
 
 func (s *Server) Routes() http.Handler {
@@ -70,11 +82,26 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /health", s.handleHealth)
 	mux.HandleFunc("GET /api/research", s.handleListPublicResearch)
 	mux.HandleFunc("POST /api/applications", s.handleCreateApplication)
+	mux.HandleFunc("GET /api/students/tasks", s.handleListStudentTasks)
+	mux.HandleFunc("POST /api/students/tasks/{id}/claim", s.handleClaimStudentTask)
+	mux.HandleFunc("GET /api/students/topics", s.handleListStudentTopics)
+	mux.HandleFunc("POST /api/students/topics/{id}/claim", s.handleClaimStudentTopic)
 	mux.HandleFunc("GET /api/faculty/auth", s.handleFacultyAuthStatus)
 	mux.HandleFunc("POST /api/faculty/auth", s.handleFacultyLogin)
 	mux.HandleFunc("DELETE /api/faculty/auth", s.handleFacultyLogout)
 	mux.HandleFunc("GET /api/faculty/research", s.handleListFacultyData)
 	mux.HandleFunc("POST /api/faculty/research", s.handleCreateResearch)
+	mux.HandleFunc("GET /api/faculty/workspace", s.handleGetFacultyWorkspace)
+	mux.HandleFunc("POST /api/faculty/papers", s.handleCreatePaper)
+	mux.HandleFunc("PUT /api/faculty/papers/{id}", s.handleUpdatePaper)
+	mux.HandleFunc("DELETE /api/faculty/papers/{id}", s.handleDeletePaper)
+	mux.HandleFunc("POST /api/faculty/graduates", s.handleCreateGraduates)
+	mux.HandleFunc("PUT /api/faculty/graduates/{id}", s.handleUpdateGraduate)
+	mux.HandleFunc("POST /api/faculty/directions", s.handleCreateDirection)
+	mux.HandleFunc("PUT /api/faculty/directions/{id}", s.handleUpdateDirection)
+	mux.HandleFunc("POST /api/faculty/tasks", s.handleCreateTask)
+	mux.HandleFunc("PUT /api/faculty/tasks/{id}", s.handleUpdateTask)
+	mux.HandleFunc("DELETE /api/faculty/tasks/{id}", s.handleDeleteTask)
 	return mux
 }
 
@@ -148,8 +175,9 @@ func (s *Server) handleListPublicResearch(w http.ResponseWriter, r *http.Request
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"items": items,
-		"total": len(items),
+		"items":        items,
+		"total":        len(items),
+		"writeEnabled": s.repo.StorageStatus().WriteEnabled,
 	})
 }
 
@@ -174,6 +202,10 @@ type applicationRequest struct {
 }
 
 func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request) {
+	if !s.repo.StorageStatus().WriteEnabled {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Приём заявок сейчас отключён."})
+		return
+	}
 	var req applicationRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Некорректный формат JSON в запросе."})
@@ -226,8 +258,14 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Укажите ваши ФИО (от 3 до 120 символов)."})
 		return
 	}
-	if address, err := mail.ParseAddress(req.StudentEmail); err != nil || address.Address != req.StudentEmail || len(req.StudentEmail) > 160 {
+	if addr, err := mail.ParseAddress(req.StudentEmail); err != nil || addr.Address != req.StudentEmail || utf8.RuneCountInString(req.StudentEmail) > 160 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Введите корректный адрес электронной почты."})
+		return
+	}
+	if utf8.RuneCountInString(req.UniversityName) > 160 ||
+		utf8.RuneCountInString(req.CurrentResearchInfo) > 2000 ||
+		utf8.RuneCountInString(req.Links) > 500 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Проверьте длину названия вуза, описания исследования и ссылок."})
 		return
 	}
 	if req.UniversityType == "external" && utf8.RuneCountInString(req.UniversityName) < 2 {
@@ -243,10 +281,12 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if req.PreferredLabID != nil && strings.TrimSpace(*req.PreferredLabID) != "" {
-		if _, ok := storage.FindLabByID(strings.TrimSpace(*req.PreferredLabID)); !ok {
+		labID := strings.TrimSpace(*req.PreferredLabID)
+		if _, ok := storage.FindLabByID(labID); !ok {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Неизвестная лаборатория."})
 			return
 		}
+		req.PreferredLabID = &labID
 	}
 
 	if req.ResearchID == nil || strings.TrimSpace(*req.ResearchID) == "" {
@@ -254,18 +294,27 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	researchID := strings.TrimSpace(*req.ResearchID)
+	if utf8.RuneCountInString(researchID) > 64 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Некорректный идентификатор исследования."})
+		return
+	}
 
 	motPrefix := req.Motivation
 	if len(motPrefix) > 80 {
 		motPrefix = motPrefix[:80]
 	}
 	dupKey := fmt.Sprintf("app:%s:%s:%s:%s", strings.ToLower(req.StudentEmail), req.ApplicationType, researchID, motPrefix)
-	upsert := s.repo.StorageStatus().ServiceAccountConfigured
-	if !upsert && s.guard.IsDuplicate(dupKey) {
-		writeJSON(w, http.StatusConflict, map[string]string{
-			"error": "Похожая заявка уже была отправлена менее минуты назад. Повторная отправка заблокирована.",
-		})
-		return
+	upsert := s.sheets != nil
+	saved := false
+	if !upsert {
+		finish, allowed := s.guard.ReserveSubmission(dupKey)
+		if !allowed {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"error": "Похожая заявка уже была отправлена менее минуты назад. Повторная отправка заблокирована.",
+			})
+			return
+		}
+		defer func() { finish(saved) }()
 	}
 
 	research, err := s.repo.GetResearchByID(r.Context(), researchID)
@@ -291,9 +340,11 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		uniName = "Университет Иннополис"
 	}
 
+	publicResearch := research.ToPublic()
 	app, err := s.repo.CreateApplication(r.Context(), domain.CreateApplicationInput{
 		ApplicationType:     req.ApplicationType,
-		SelectedResearch:    research,
+		ResearchRecord:      research,
+		Research:            &publicResearch,
 		StudentTelegram:     req.StudentTelegram,
 		EducationProgram:    req.EducationProgram,
 		Course:              req.Course,
@@ -310,7 +361,7 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		Motivation:          req.Motivation,
 		Links:               req.Links,
 	})
-	if errors.Is(err, storage.ErrResearchUnavailable) {
+	if errors.Is(err, storage.ErrResearchUnavailable) || errors.Is(err, storage.ErrAlreadyTaken) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Выбранная запись больше недоступна для отклика."})
 		return
 	}
@@ -320,9 +371,7 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if !upsert {
-		s.guard.RecordSubmission(dupKey)
-	}
+	saved = true
 	if !app.WasUpdated {
 		s.notifier.NotifyApplicationAsync(app, research.SupervisorContact)
 	}
@@ -456,6 +505,10 @@ func (s *Server) handleCreateResearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.repo.StorageStatus().WriteEnabled {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Сохранение исследований сейчас отключено."})
+		return
+	}
 	var req createResearchRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Некорректный формат JSON."})
@@ -483,15 +536,27 @@ func (s *Server) handleCreateResearch(w http.ResponseWriter, r *http.Request) {
 	req.SupervisorRole = strings.TrimSpace(req.SupervisorRole)
 	req.SupervisorContact = strings.TrimSpace(req.SupervisorContact)
 	req.RequiredHelp = strings.TrimSpace(req.RequiredHelp)
+	req.RequiredSkillsText = strings.TrimSpace(req.RequiredSkillsText)
 	req.ExpectedOutcomes = strings.TrimSpace(req.ExpectedOutcomes)
 	req.Timeline = strings.TrimSpace(req.Timeline)
 
-	if utf8.RuneCountInString(req.Title) < 6 ||
-		utf8.RuneCountInString(req.ShortSummary) < 15 ||
-		utf8.RuneCountInString(req.Description) < 30 ||
-		utf8.RuneCountInString(req.SupervisorName) < 3 ||
-		utf8.RuneCountInString(req.SupervisorContact) < 4 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Проверьте обязательные поля формы."})
+	inRange := func(s string, minLen, maxLen int) bool {
+		n := utf8.RuneCountInString(s)
+		return n >= minLen && n <= maxLen
+	}
+
+	if !inRange(req.Title, 6, 180) ||
+		!inRange(req.ShortSummary, 15, 320) ||
+		!inRange(req.Description, 30, 4000) ||
+		!inRange(req.ResearchDirection, 2, 120) ||
+		!inRange(req.SupervisorName, 3, 120) ||
+		!inRange(req.SupervisorRole, 2, 120) ||
+		!inRange(req.SupervisorContact, 4, 160) ||
+		!inRange(req.RequiredHelp, 5, 1500) ||
+		!inRange(req.RequiredSkillsText, 2, 500) ||
+		!inRange(req.ExpectedOutcomes, 5, 1000) ||
+		!inRange(req.Timeline, 2, 120) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Проверьте обязательные поля формы и ограничения по длине."})
 		return
 	}
 
@@ -531,10 +596,15 @@ func (s *Server) handleCreateResearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dupKey := fmt.Sprintf("res:%s:%s:%s", req.LabID, strings.ToLower(req.SupervisorContact), strings.ToLower(req.Title))
-	upsert := req.Category == "student_task" && s.repo.StorageStatus().ServiceAccountConfigured
-	if !upsert && s.guard.IsDuplicate(dupKey) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "Идентичная запись уже была добавлена менее минуты назад."})
-		return
+	upsert := req.Category == "student_task" && s.sheets != nil
+	saved := false
+	if !upsert {
+		finish, allowed := s.guard.ReserveSubmission(dupKey)
+		if !allowed {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "Идентичная запись уже была добавлена менее минуты назад."})
+			return
+		}
+		defer func() { finish(saved) }()
 	}
 
 	created, err := s.repo.CreateResearch(r.Context(), domain.CreateResearchInput{
@@ -564,8 +634,6 @@ func (s *Server) handleCreateResearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !upsert {
-		s.guard.RecordSubmission(dupKey)
-	}
+	saved = true
 	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "item": created})
 }

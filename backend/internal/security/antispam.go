@@ -19,8 +19,8 @@ const (
 )
 
 type rateEntry struct {
-	count       int
-	windowStart time.Time
+	count     int
+	expiresAt time.Time
 }
 
 type Guard struct {
@@ -40,16 +40,9 @@ func NewGuard(trustProxy bool) *Guard {
 
 func (g *Guard) ClientFingerprint(r *http.Request) string {
 	if g.trustProxy {
-		if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); ip != "" {
-			return ip
-		}
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			for i := len(parts) - 1; i >= 0; i-- {
-				if ip := strings.TrimSpace(parts[i]); ip != "" {
-					return ip
-				}
-			}
+		// The HTTPS ingress must replace this with a single peer address.
+		if ip := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Forwarded-For"))); ip != nil {
+			return ip.String()
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -71,23 +64,23 @@ func (g *Guard) AllowRate(key string, maxReq int, window time.Duration) (bool, i
 	now := time.Now()
 	if len(g.rateLimits) > 500 {
 		for k, v := range g.rateLimits {
-			if now.Sub(v.windowStart) > window {
+			if !now.Before(v.expiresAt) {
 				delete(g.rateLimits, k)
 			}
-		}
-		if len(g.rateLimits) >= MaxStoreEntries {
-			clear(g.rateLimits)
 		}
 	}
 
 	rec, exists := g.rateLimits[key]
-	if !exists || now.Sub(rec.windowStart) > window {
-		g.rateLimits[key] = rateEntry{count: 1, windowStart: now}
+	if !exists || !now.Before(rec.expiresAt) {
+		if !exists && len(g.rateLimits) >= MaxStoreEntries {
+			return false, 1
+		}
+		g.rateLimits[key] = rateEntry{count: 1, expiresAt: now.Add(window)}
 		return true, 0
 	}
 
 	if rec.count >= maxReq {
-		retry := int(math.Ceil((window - now.Sub(rec.windowStart)).Seconds()))
+		retry := int(math.Ceil(rec.expiresAt.Sub(now).Seconds()))
 		if retry < 1 {
 			retry = 1
 		}
@@ -104,32 +97,31 @@ func hashKey(raw string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (g *Guard) cleanupSubmissionsLocked(now time.Time) {
-	for k, ts := range g.submissions {
-		if now.Sub(ts) > DuplicateCooldown {
-			delete(g.submissions, k)
+// ReserveSubmission excludes concurrent submissions until the caller reports
+// whether persistence succeeded. A failed write releases the key for retry.
+func (g *Guard) ReserveSubmission(payloadKey string) (finish func(saved bool), allowed bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	now := time.Now()
+	for key, until := range g.submissions {
+		if !until.IsZero() && !now.Before(until) {
+			delete(g.submissions, key)
 		}
 	}
-	if len(g.submissions) >= MaxStoreEntries {
-		clear(g.submissions)
+
+	key := hashKey(payloadKey)
+	if _, exists := g.submissions[key]; exists || len(g.submissions) >= MaxStoreEntries {
+		return nil, false
 	}
-}
-
-func (g *Guard) IsDuplicate(payloadKey string) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-
-	now := time.Now()
-	g.cleanupSubmissionsLocked(now)
-	ts, exists := g.submissions[hashKey(payloadKey)]
-	return exists && now.Sub(ts) < DuplicateCooldown
-}
-
-func (g *Guard) RecordSubmission(payloadKey string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-
-	now := time.Now()
-	g.cleanupSubmissionsLocked(now)
-	g.submissions[hashKey(payloadKey)] = now
+	g.submissions[key] = time.Time{}
+	return func(saved bool) {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if saved {
+			g.submissions[key] = time.Now().Add(DuplicateCooldown)
+		} else {
+			delete(g.submissions, key)
+		}
+	}, true
 }

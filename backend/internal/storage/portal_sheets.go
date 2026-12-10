@@ -17,12 +17,14 @@ import (
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	"golang.org/x/oauth2/jwt"
 
 	"github.com/vache4ogan/AI_EDULab_website/backend/internal/config"
 	"github.com/vache4ogan/AI_EDULab_website/backend/internal/domain"
 )
 
 const (
+	legacyTaskSheetID   = 1595717852
 	sourceID            = "ID"
 	taskTitle           = "Продукт/Агент"
 	taskDescription     = "Красткое описание"
@@ -47,8 +49,6 @@ const (
 	topicSourceID       = "Исходный ID темы"
 )
 
-var ErrResearchUnavailable = errors.New("selected research is unavailable")
-
 type PortalSheetsRepository struct {
 	client  *http.Client
 	baseURL string
@@ -57,25 +57,34 @@ type PortalSheetsRepository struct {
 }
 
 func NewPortalSheetsRepository(cfg config.Config) (*PortalSheetsRepository, error) {
-	data := []byte(cfg.SheetsCredentialsJSON)
-	if len(data) == 0 {
+	const scope = "https://www.googleapis.com/auth/spreadsheets"
+	var credentials *jwt.Config
+	if cfg.SheetsCredentialsJSON == "" && cfg.SheetsCredentialsFile == "" {
+		credentials = &jwt.Config{
+			Email: cfg.ServiceAccountEmail, PrivateKey: []byte(cfg.ServiceAccountPrivateKey), Scopes: []string{scope},
+		}
+	} else {
+		data := []byte(cfg.SheetsCredentialsJSON)
+		if len(data) == 0 {
+			var err error
+			data, err = os.ReadFile(cfg.SheetsCredentialsFile)
+			if err != nil {
+				return nil, fmt.Errorf("чтение ключа сервисного аккаунта: %w", err)
+			}
+		}
 		var err error
-		data, err = os.ReadFile(cfg.SheetsCredentialsFile)
+		credentials, err = google.JWTConfigFromJSON(data, scope)
 		if err != nil {
-			return nil, fmt.Errorf("чтение ключа сервисного аккаунта: %w", err)
+			return nil, errors.New("некорректный JSON ключа сервисного аккаунта Google")
 		}
 	}
-	jwt, err := google.JWTConfigFromJSON(data, "https://www.googleapis.com/auth/spreadsheets")
-	if err != nil {
-		return nil, errors.New("некорректный JSON ключа сервисного аккаунта Google")
-	}
-	jwt.TokenURL = "https://oauth2.googleapis.com/token"
+	credentials.TokenURL = "https://oauth2.googleapis.com/token"
 	baseClient := &http.Client{Timeout: 8 * time.Second}
 	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, baseClient)
 	return &PortalSheetsRepository{
 		cfg: cfg, baseURL: "https://sheets.googleapis.com/v4", client: &http.Client{
 			Timeout:   10 * time.Second,
-			Transport: &oauth2.Transport{Source: jwt.TokenSource(ctx)},
+			Transport: &oauth2.Transport{Source: credentials.TokenSource(ctx)},
 		},
 	}, nil
 }
@@ -85,7 +94,7 @@ func (r *PortalSheetsRepository) StorageStatus() domain.StorageStatus {
 }
 
 func (r *PortalSheetsRepository) legacyTasks() sheetRef {
-	return sheetRef{r.cfg.SheetsTasksID, 1595717852, "DEV MVP"}
+	return sheetRef{r.cfg.SheetsTasksID, legacyTaskSheetID, "DEV MVP"}
 }
 
 func (r *PortalSheetsRepository) siteTasks() sheetRef {
@@ -291,6 +300,16 @@ func (r *PortalSheetsRepository) catalogRows(t sheetTable, source catalogSheet) 
 		switch source.category {
 		case "student_task":
 			item.ShortSummary = t.get(i, taskDescription)
+			if item.CustomFields == nil {
+				item.CustomFields = make(map[string]string)
+			}
+			for name, header := range map[string]string{
+				"taskScope": "Контур", "taskAudience": taskAudience, "taskPortfolio": "Статус портфеля", "taskComplexity": "Сложность",
+			} {
+				if value := t.get(i, header); value != "" {
+					item.CustomFields[name] = value
+				}
+			}
 			if source.ref.id == r.siteTasks().id {
 				item.IsOpenForStudents = sheetChecked(t.get(i, taskOpen))
 			}
@@ -306,6 +325,11 @@ func (r *PortalSheetsRepository) catalogRows(t sheetTable, source catalogSheet) 
 		case "research":
 			item.ResearchDirection = t.get(i, topicDirection)
 			item.SupervisorName = t.get(i, topicSupervisor)
+			if item.CustomFields == nil {
+				item.CustomFields = make(map[string]string)
+			}
+			item.CustomFields["relatedTasks"] = t.get(i, "С какими задачами свзаны")
+			item.CustomFields["specialtyCode"] = t.get(i, "Код научной специальности")
 		case "paper":
 			item.SupervisorName = t.get(i, "Научный руководитель / Преподаватель")
 			item.SupervisorContact = t.get(i, "Научный руководитель / Преподаватель, контакт ТГ")

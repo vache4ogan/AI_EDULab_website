@@ -21,6 +21,10 @@ func portalRecordID(prefix string) (string, error) {
 }
 
 func (r *PortalSheetsRepository) CreateResearch(ctx context.Context, input domain.CreateResearchInput) (domain.ResearchItem, error) {
+	return r.saveResearch(ctx, input, "")
+}
+
+func (r *PortalSheetsRepository) saveResearch(ctx context.Context, input domain.CreateResearchInput, updateID string) (domain.ResearchItem, error) {
 	if err := r.requireWrites(); err != nil {
 		return domain.ResearchItem{}, err
 	}
@@ -47,16 +51,31 @@ func (r *PortalSheetsRepository) CreateResearch(ctx context.Context, input domai
 	}
 	row := len(table.rows)
 	patch := table.patch()
-	if input.Category == "student_task" {
+	if updateID != "" || input.Category == "student_task" {
 		for i := 1; i < len(table.rows); i++ {
 			var previous domain.ResearchItem
-			if json.Unmarshal([]byte(table.get(i, portalRecord)), &previous) == nil &&
-				previous.ID != "" && previous.LabID == item.LabID &&
-				sameValue(table.get(i, taskTitle), item.Title) &&
-				sameValue(table.get(i, "Контакт руководителя"), item.SupervisorContact) {
+			if json.Unmarshal([]byte(table.get(i, portalRecord)), &previous) != nil || previous.ID == "" {
+				continue
+			}
+			matches := updateID != "" && previous.ID == updateID
+			if updateID == "" {
+				matches = previous.LabID == item.LabID &&
+					sameValue(table.get(i, taskTitle), item.Title) &&
+					sameValue(table.get(i, "Контакт руководителя"), item.SupervisorContact)
+				if input.SupervisorContact == "" {
+					matches = matches && sameValue(table.get(i, "Научный руководитель"), item.SupervisorName)
+				}
+			}
+			if matches {
 				row, item.ID, item.CreatedAt = i, previous.ID, previous.CreatedAt
+				if updateID != "" && input.Category == "student_task" && sheetChecked(table.get(i, taken)) {
+					input.TakenInDevelopment = true
+				}
 				break
 			}
+		}
+		if updateID != "" && row == len(table.rows) {
+			return domain.ResearchItem{}, ErrNotFound
 		}
 	}
 	patch.set(row, source.title, item.Title)
@@ -64,7 +83,11 @@ func (r *PortalSheetsRepository) CreateResearch(ctx context.Context, input domai
 	case "student_task":
 		item.SourceID = item.ID
 		patch.set(row, sourceID, item.SourceID)
-		patch.set(row, taskAudience, item.TargetAudience)
+		audience := item.CustomFields["taskAudience"]
+		if audience == "" {
+			audience = item.TargetAudience
+		}
+		patch.set(row, taskAudience, audience)
 		patch.set(row, taskDescription, item.ShortSummary)
 		if input.TakenInDevelopment {
 			item.Status, item.IsOpenForStudents = "active", false
@@ -92,7 +115,7 @@ func (r *PortalSheetsRepository) CreateResearch(ctx context.Context, input domai
 			"paperAuthors":     "Автор (ы)", "paperAuthorContact": "Автор, контакт ТГ",
 			"paperFee": "Требуется ли оплата", "paperFeeAmount": "Если оплата требуется, сколько",
 		} {
-			if value := input.CustomFields[key]; value != "" {
+			if value, exists := input.CustomFields[key]; exists {
 				patch.set(row, header, value)
 			}
 		}
@@ -188,6 +211,11 @@ func (r *PortalSheetsRepository) CreateApplication(ctx context.Context, input do
 	if err != nil {
 		return domain.StudentApplication{}, err
 	}
+	return r.saveApplication(ctx, input, related)
+}
+
+// saveApplication writes one choice while the caller holds writeMu.
+func (r *PortalSheetsRepository) saveApplication(ctx context.Context, input domain.CreateApplicationInput, related *domain.PublicResearchItem) (domain.StudentApplication, error) {
 	table, err := r.readClaims(ctx)
 	if err != nil {
 		return domain.StudentApplication{}, err
@@ -217,11 +245,22 @@ func (r *PortalSheetsRepository) CreateApplication(ctx context.Context, input do
 		if email == "" {
 			email = table.get(i, claimEmail)
 		}
-		if !sameValue(email, app.StudentEmail) {
-			continue
+		telegram := telegramHandle(table.get(i, "Контакт (ТГ)"))
+		sameStudent := telegram != "" && strings.EqualFold(telegram, telegramHandle(app.StudentTelegram))
+		if email != "" && app.StudentEmail != "" {
+			sameStudent = sameValue(email, app.StudentEmail)
+		}
+		if !sameStudent {
+			return domain.StudentApplication{}, ErrAlreadyTaken
 		}
 		row = i
 		app.WasUpdated = true
+		if app.StudentEmail == "" {
+			app.StudentEmail = email
+		}
+		if app.StudentTelegram == "" {
+			app.StudentTelegram = table.get(i, "Контакт (ТГ)")
+		}
 		if previous.ID != "" {
 			app.ID, app.CreatedAt, app.Status = previous.ID, previous.CreatedAt, previous.Status
 		} else if id := table.get(i, portalID); id != "" {
@@ -249,7 +288,7 @@ func (r *PortalSheetsRepository) CreateApplication(ctx context.Context, input do
 }
 
 func (r *PortalSheetsRepository) verifySelection(ctx context.Context, input domain.CreateApplicationInput) (*domain.PublicResearchItem, error) {
-	selected := input.SelectedResearch
+	selected := input.ResearchRecord
 	if selected == nil || selected.ID != deref(input.ResearchID) || !domain.AcceptsStudentApplications(selected.Category) {
 		return nil, ErrResearchUnavailable
 	}
