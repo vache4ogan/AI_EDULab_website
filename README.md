@@ -30,6 +30,9 @@
 
 ## Production-запуск (prod)
 
+Продакшен в Google Apps Script и автоматический деплой из GitHub описаны в
+[deploy/apps-script/README.md](deploy/apps-script/README.md). Ниже — отдельный вариант на Docker с Go API.
+
 ```bash
 cp deploy/env/.env.prod.example .env.prod
 # Укажите SITE_ADDRESS (и CADDYFILE=Caddyfile.internal для внутренней сети без DNS)
